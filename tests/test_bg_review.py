@@ -641,6 +641,358 @@ class TestCatalogCache(unittest.TestCase):
             req = m_open.call_args[0][0]
             self.assertIsNone(req.get_header("If-none-match"))
 
+    def test_cache_preserves_related_card_and_rejects_old_version(self):
+        cache_path = os.path.join(self.tmp_dir.name, "cards_catalog_jaJP.json.gz")
+        raw_cards = [
+            {
+                "id": "BG37_041",
+                "dbfId": 900001,
+                "name": "見回りガーゴイル",
+                "type": "MINION",
+                "techLevel": 4,
+                "attack": 4,
+                "health": 4,
+                "races": ["UNDEAD"],
+                "text": "<b>断末魔:</b> 「不浄なる儀式」を1枚得る。",
+                "battlegroundsRelatedCard": 900002,
+            },
+            {
+                "id": "BG37_900",
+                "dbfId": 900002,
+                "name": "不浄なる儀式",
+                "type": "BATTLEGROUND_SPELL",
+                "techLevel": 5,
+                "cost": 2,
+                "text": "この対戦中、自分のアンデッドは+2/+2を得る。",
+            },
+        ]
+        cat = bg_review._build_catalog_from_cards(raw_cards, lang="ja")
+        self.assertEqual(cat["by_card_id"]["BG37_041"]["related_card_dbf_id"], 900002)
+
+        bg_review._save_catalog_cache(cache_path, cat, etag='"v2"')
+        loaded, meta = bg_review._load_catalog_cache(cache_path)
+        self.assertIsNotNone(loaded)
+        self.assertEqual(meta["etag"], '"v2"')
+        self.assertEqual(loaded["by_card_id"]["BG37_041"]["related_card_dbf_id"], 900002)
+        self.assertEqual(loaded["by_dbf_id"][900002]["id"], "BG37_900")
+
+        # 旧キャッシュバージョン (version=1) は無効として破棄される
+        old_payload = {
+            "version": 1,
+            "fetched_at": 1700000000.0,
+            "etag": '"v1"',
+            "catalog": {
+                "dark_gifts": {},
+                "by_dbf_id": {},
+                "by_card_id": {},
+            },
+        }
+        with gzip.open(cache_path, "wt", encoding="utf-8") as f:
+            json.dump(old_payload, f)
+        stale_cat, stale_meta = bg_review._load_catalog_cache(cache_path)
+        self.assertIsNone(stale_cat)
+        self.assertIsNone(stale_meta)
+
+
+class TestRelatedCardCatalog(unittest.TestCase):
+    def setUp(self):
+        self.tmp_dir = tempfile.TemporaryDirectory()
+        self.raw_cards = [
+            {
+                "id": "BG37_041",
+                "dbfId": 900001,
+                "name": "見回りガーゴイル",
+                "type": "MINION",
+                "techLevel": 4,
+                "attack": 4,
+                "health": 4,
+                "races": ["UNDEAD"],
+                "text": "<b>断末魔:</b> 「不浄なる儀式」を1枚得る。",
+                "battlegroundsRelatedCard": 900002,
+            },
+            {
+                "id": "BG37_041_G",
+                "dbfId": 900011,
+                "name": "見回りガーゴイル",
+                "type": "MINION",
+                "techLevel": 4,
+                "attack": 8,
+                "health": 8,
+                "races": ["UNDEAD"],
+                "text": "<b>断末魔:</b> 「不浄なる儀式」を2枚得る。",
+            },
+            {
+                "id": "BG37_900",
+                "dbfId": 900002,
+                "name": "不浄なる儀式",
+                "type": "BATTLEGROUND_SPELL",
+                "techLevel": 5,
+                "cost": 2,
+                "text": "この対戦中、自分のアンデッドは+2/+2を得る。",
+            },
+            {
+                "id": "BG37_514",
+                "dbfId": 900003,
+                "name": "不吉なウーズ",
+                "type": "MINION",
+                "techLevel": 3,
+                "attack": 2,
+                "health": 3,
+                "text": "<b>断末魔:</b> 膨張ウーズを1体得る。",
+                "battlegroundsRelatedCard": 900004,
+            },
+            {
+                "id": "BG36_305",
+                "dbfId": 900004,
+                "name": "膨張ウーズ",
+                "type": "MINION",
+                "techLevel": 1,
+                "attack": 1,
+                "health": 1,
+                "text": "<b>雄叫び:</b> 味方のミニオン1体に+1/+1を付与する。",
+            },
+            {
+                "id": "BG37_863",
+                "dbfId": 900005,
+                "name": "グレイミストの潜入者",
+                "type": "MINION",
+                "techLevel": 5,
+                "attack": 5,
+                "health": 5,
+                "text": "「ブランの出たとこ勝負」を1枚得る。",
+                "battlegroundsRelatedCard": 900006,
+            },
+            {
+                "id": "BGS_Treasures_030",
+                "dbfId": 900006,
+                "name": "ブランの出たとこ勝負",
+                "type": "SPELL",
+                "cost": 0,
+                "text": "次のターンの終了時まで、自分の雄叫びは2回発動する。",
+            },
+            {
+                "id": "BG_CFM_315",
+                "dbfId": 900007,
+                "name": "野良猫",
+                "type": "MINION",
+                "techLevel": 1,
+                "attack": 1,
+                "health": 1,
+                "races": ["BEAST"],
+                "text": "<b>雄叫び:</b> 1/1の虎猫を1体召喚する。",
+                "battlegroundsRelatedCard": 900008,
+            },
+            {
+                "id": "BG_CFM_315t",
+                "dbfId": 900008,
+                "name": "虎猫",
+                "type": "MINION",
+                "techLevel": 1,
+                "attack": 1,
+                "health": 1,
+                "races": ["BEAST"],
+                "text": "",
+            },
+            {
+                "id": "BG36_Minion_Btn",
+                "dbfId": 900009,
+                "name": "ボタン参照ミニオン",
+                "type": "MINION",
+                "techLevel": 2,
+                "attack": 2,
+                "health": 2,
+                "text": "何らかの効果。",
+                "battlegroundsRelatedCard": 900010,
+            },
+            {
+                "id": "BG36_Button_DarkGift",
+                "dbfId": 900010,
+                "name": "悪夢の恵み",
+                "type": "GAME_MODE_BUTTON",
+                "text": "#EXPANDLIST",
+            },
+            # 連鎖参照: ChainA -> ChainB -> ChainC
+            {
+                "id": "BG_Chain_A",
+                "dbfId": 900020,
+                "name": "連鎖A",
+                "type": "MINION",
+                "techLevel": 3,
+                "attack": 3,
+                "health": 3,
+                "text": "連鎖Bを得る。",
+                "battlegroundsRelatedCard": 900021,
+            },
+            {
+                "id": "BG_Chain_B",
+                "dbfId": 900021,
+                "name": "連鎖B",
+                "type": "MINION",
+                "techLevel": 2,
+                "attack": 2,
+                "health": 2,
+                "text": "連鎖Cを召喚する。",
+                "battlegroundsRelatedCard": 900022,
+            },
+            {
+                "id": "BG_Chain_C",
+                "dbfId": 900022,
+                "name": "連鎖C",
+                "type": "MINION",
+                "techLevel": 1,
+                "attack": 2,
+                "health": 3,
+                "text": "<b>挑発</b>",
+            },
+            # 循環参照: CycleX <-> CycleY
+            {
+                "id": "BG_Cycle_X",
+                "dbfId": 900030,
+                "name": "循環X",
+                "type": "SPELL",
+                "text": "循環Yに変わる。",
+                "battlegroundsRelatedCard": 900031,
+            },
+            {
+                "id": "BG_Cycle_Y",
+                "dbfId": 900031,
+                "name": "循環Y",
+                "type": "SPELL",
+                "text": "循環Xに変わる。",
+                "battlegroundsRelatedCard": 900030,
+            },
+            # ヒーロー -> 初期ヒロパ -> 変身後ヒロパ
+            {
+                "id": "BG_Hero_Transform",
+                "dbfId": 900040,
+                "name": "変身ヒーロー",
+                "type": "HERO",
+                "heroPowerDbfId": 900041,
+            },
+            {
+                "id": "BG_HP_Before",
+                "dbfId": 900041,
+                "name": "変身前ヒロパ",
+                "type": "HERO_POWER",
+                "cost": 0,
+                "text": "条件を満たすと変身後ヒロパになる。",
+                "battlegroundsRelatedCard": 900042,
+            },
+            {
+                "id": "BG_HP_After",
+                "dbfId": 900042,
+                "name": "変身後ヒロパ",
+                "type": "HERO_POWER",
+                "cost": 1,
+                "text": "ナーガを1体発見する。",
+            },
+        ]
+        self.catalog = bg_review._build_catalog_from_cards(self.raw_cards, lang="ja")
+
+    def tearDown(self):
+        self.tmp_dir.cleanup()
+
+    def test_expand_derived_tavern_spell_and_golden_fallback(self):
+        entries = bg_review.build_catalog_entries({"BG37_041"}, self.catalog)
+        self.assertIn("BG37_041", entries)
+        self.assertIn("BG37_900", entries)
+        self.assertEqual(entries["BG37_900"]["name"], "不浄なる儀式")
+        self.assertEqual(entries["BG37_900"]["type"], "BATTLEGROUND_SPELL")
+
+        # ゴールデン版に battlegroundsRelatedCard が無くても基底カードから補完される
+        gold_entries = bg_review.build_catalog_entries({"BG37_041_G"}, self.catalog)
+        self.assertIn("BG37_041_G", gold_entries)
+        self.assertIn("BG37_900", gold_entries)
+
+    def test_filter_includes_text_tokens_and_spells_excludes_vanilla_and_buttons(self):
+        entries = bg_review.build_catalog_entries(
+            {"BG37_514", "BG37_863", "BG_CFM_315", "BG36_Minion_Btn"},
+            self.catalog,
+        )
+        # 効果テキスト付きトークンミニオン・通常SPELLは含まれる
+        self.assertIn("BG36_305", entries)
+        self.assertIn("BGS_Treasures_030", entries)
+        # 効果テキストのないバニラトークン・GAME_MODE_BUTTONは除外される
+        self.assertNotIn("BG_CFM_315t", entries)
+        self.assertNotIn("BG36_Button_DarkGift", entries)
+
+    def test_expand_chained_and_cyclic_references(self):
+        chain_entries = bg_review.build_catalog_entries({"BG_Chain_A"}, self.catalog)
+        self.assertIn("BG_Chain_A", chain_entries)
+        self.assertIn("BG_Chain_B", chain_entries)
+        self.assertIn("BG_Chain_C", chain_entries)
+
+        # 循環参照でも無限ループせず終了する
+        cycle_entries = bg_review.build_catalog_entries({"BG_Cycle_X"}, self.catalog)
+        self.assertEqual(set(cycle_entries.keys()), {"BG_Cycle_X", "BG_Cycle_Y"})
+
+    def test_expand_hero_power_related_card(self):
+        entries = bg_review.build_catalog_entries({"BG_Hero_Transform"}, self.catalog)
+        self.assertIn("BG_Hero_Transform", entries)
+        self.assertIn("BG_HP_After", entries)
+        self.assertEqual(entries["BG_HP_After"]["type"], "HERO_POWER")
+
+    def test_generate_ai_text_and_html_include_derived_spell(self):
+        game = {
+            "hero_card_id": "BG_Hero_Transform",
+            "hero_choices": [],
+            "active_tribes": ["UNDEAD"],
+            "banned_tribes": [],
+            "final_place": 1,
+            "turns": {
+                1: {
+                    "rolls": [
+                        {
+                            "roll_index": 0,
+                            "offered": ["BG37_041"],
+                            "carried_over": [],
+                            "bought": [],
+                            "gold_start": 10,
+                            "max_gold_start": 10,
+                            "gold_end": 10,
+                            "max_gold_end": 10,
+                        }
+                    ],
+                    "dark_gifts": [],
+                    "discovers": [],
+                    "tier_start": 4,
+                    "tier_end": 4,
+                    "upgrade_cost_start": 9,
+                    "gold_start": 10,
+                    "max_gold_start": 10,
+                    "gold_end": 10,
+                    "max_gold_end": 10,
+                    "hero_powers_end": [],
+                    "board_end": [],
+                    "hand_end": [],
+                    "opp_pid": None,
+                    "lb_tiers_start": {},
+                    "leaderboard": [],
+                    "my_hp_start": (30, 0),
+                    "my_hp_end_recruit": (30, 0),
+                    "combat": None,
+                    "end_recorded": True,
+                }
+            },
+        }
+        ai_path = os.path.join(self.tmp_dir.name, "derived_ai.md")
+        html_path = os.path.join(self.tmp_dir.name, "derived.html")
+
+        bg_review.generate_ai_text([game], ai_path, card_catalog=self.catalog, lang="ja")
+        with open(ai_path, "r", encoding="utf-8") as f:
+            ai_text = f.read()
+        self.assertIn("### 酒場の呪文", ai_text)
+        self.assertIn("不浄なる儀式", ai_text)
+        self.assertIn("BG37_900", ai_text)
+        self.assertIn("この対戦中、自分のアンデッドは+2/+2を得る。", ai_text)
+        self.assertIn("変身後ヒロパ", ai_text)
+
+        bg_review.generate_html([game], html_path, card_catalog=self.catalog, lang="ja")
+        with open(html_path, "r", encoding="utf-8") as f:
+            html_text = f.read()
+        self.assertIn('"BG37_900"', html_text)
+        self.assertIn("不浄なる儀式", html_text)
+
 
 class TestCLIAndLogDiscovery(unittest.TestCase):
     def setUp(self):
@@ -701,6 +1053,370 @@ class TestCLIAndLogDiscovery(unittest.TestCase):
             ai_text = f.read()
         self.assertIn("Doctor Holli'dae", ai_text)
         self.assertNotIn("ドクター・ホリ＝デイ", ai_text)
+
+
+
+
+def _make_completed_bg_game_log(playstate="WON", include_state_complete=True):
+    """完了済みの1試合分合成ログを返す"""
+    base = build_synthetic_power_log()
+    extra = [
+        f"D 10:05:35.000 GameState.DebugPrintPower() - TAG_CHANGE Entity=Test Player#1234 tag=PLAYSTATE value={playstate}",
+    ]
+    if include_state_complete:
+        extra.append(
+            "D 10:05:35.300 GameState.DebugPrintPower() - TAG_CHANGE Entity=GameEntity tag=STATE value=COMPLETE"
+        )
+    return base + "\n".join(extra) + "\n"
+
+
+class TestWatchMode(unittest.TestCase):
+    def setUp(self):
+        self.tmp_dir = tempfile.TemporaryDirectory()
+        self.ja_catalog = bg_review._build_catalog_from_cards(SAMPLE_RAW_CARDS_JA, lang="ja")
+
+    def tearDown(self):
+        self.tmp_dir.cleanup()
+
+    def test_watch_output_path_builders(self):
+        self.assertEqual(
+            bg_review.build_watch_output_path(None, 1, timestamp="20261130_190000"),
+            os.path.join("reports", "bg_review_20261130_190000_game1.html"),
+        )
+        sub_dir = os.path.join(self.tmp_dir.name, "my_reports")
+        os.makedirs(sub_dir)
+        self.assertEqual(
+            bg_review.build_watch_output_path(sub_dir, 2, timestamp="20261130_190000"),
+            os.path.join(sub_dir, "bg_review_20261130_190000_game2.html"),
+        )
+        self.assertEqual(
+            bg_review.build_watch_output_path("out/custom.html", 3, timestamp="20261130_190000"),
+            "out/custom_20261130_190000_game3.html",
+        )
+        self.assertEqual(
+            bg_review.build_watch_ai_output_path("out/custom.html", 3, timestamp="20261130_190000"),
+            "out/custom_20261130_190000_game3_ai.md",
+        )
+        self.assertEqual(
+            bg_review.build_watch_ai_output_path("out/notes.md", 3, timestamp="20261130_190000", ai_only=True),
+            "out/notes_20261130_190000_game3.md",
+        )
+
+    def test_parse_power_log_byte_range_matches_full_parse(self):
+        log_path = os.path.join(self.tmp_dir.name, "Power.log")
+        game1 = _make_completed_bg_game_log(playstate="WON")
+        game2 = _make_completed_bg_game_log(playstate="LOST")
+        with open(log_path, "w", encoding="utf-8", newline="\n") as f:
+            f.write(game1)
+            f.write(game2)
+
+        watcher = bg_review.PowerLogWatcher(log_path)
+        self.assertTrue(watcher.scan(now=10.0))
+        ready = watcher.get_ready_games(now=10.0)
+        self.assertEqual([g["bg_index"] for g in ready], [1, 2])
+
+        full_games = bg_review.parse_power_log(log_path)
+        self.assertEqual(len(full_games), 2)
+        for idx, entry in enumerate(ready):
+            chunk_games = bg_review.parse_power_log(
+                log_path,
+                start_offset=entry["start_offset"],
+                end_offset=entry["end_offset"],
+            )
+            self.assertEqual(len(chunk_games), 1)
+            self.assertEqual(chunk_games[0], full_games[idx])
+
+    def test_watch_skips_existing_and_emits_new_game_with_ai_text(self):
+        log_path = os.path.join(self.tmp_dir.name, "Power.log")
+        with open(log_path, "w", encoding="utf-8", newline="\n") as f:
+            f.write(_make_completed_bg_game_log(playstate="WON"))
+
+        out_dir = os.path.join(self.tmp_dir.name, "reports")
+        opened = []
+        clock = {"now": 100.0}
+
+        def fake_sleep(sec):
+            clock["now"] += sec
+            # 1回目の待機中に2試合目が完了したシミュレーション
+            if len(opened) == 0:
+                with open(log_path, "a", encoding="utf-8", newline="\n") as f:
+                    f.write(_make_completed_bg_game_log(playstate="LOST"))
+
+        bg_review.watch_power_log(
+            explicit_log_file=log_path,
+            base_output=out_dir + os.sep,
+            lang="ja",
+            emit_html=True,
+            emit_ai=True,
+            auto_open=True,
+            open_delay=0.0,
+            interval=1.0,
+            include_existing=False,
+            card_catalog=self.ja_catalog,
+            max_cycles=2,
+            sleep_fn=fake_sleep,
+            open_fn=opened.append,
+            now_fn=lambda: clock["now"],
+        )
+
+        # 既存の第1試合はスキップされ、新規の第2試合だけ生成＆オープンされる
+        self.assertEqual(len(opened), 1)
+        self.assertTrue(opened[0].endswith("_game2.html"))
+        self.assertTrue(os.path.isfile(opened[0]))
+        ai_path = opened[0].replace(".html", "_ai.md")
+        self.assertTrue(os.path.isfile(ai_path))
+
+    def test_watch_in_progress_game_at_startup_emits_when_finished(self):
+        log_path = os.path.join(self.tmp_dir.name, "Power.log")
+        # 起動時はまだ試合途中（STATE=COMPLETE なし）
+        with open(log_path, "w", encoding="utf-8", newline="\n") as f:
+            f.write(build_synthetic_power_log())
+
+        out_dir = os.path.join(self.tmp_dir.name, "reports")
+        opened = []
+        clock = {"now": 50.0}
+        appended = {"done": False}
+
+        def fake_sleep(sec):
+            clock["now"] += sec
+            if not appended["done"]:
+                appended["done"] = True
+                with open(log_path, "a", encoding="utf-8", newline="\n") as f:
+                    f.write(
+                        "D 10:05:35.000 GameState.DebugPrintPower() - TAG_CHANGE Entity=Test Player#1234 tag=PLAYSTATE value=WON\n"
+                        "D 10:05:35.300 GameState.DebugPrintPower() - TAG_CHANGE Entity=GameEntity tag=STATE value=COMPLETE\n"
+                    )
+
+        bg_review.watch_power_log(
+            explicit_log_file=log_path,
+            base_output=out_dir + os.sep,
+            lang="ja",
+            emit_html=True,
+            auto_open=True,
+            interval=1.0,
+            include_existing=False,
+            card_catalog=self.ja_catalog,
+            max_cycles=2,
+            sleep_fn=fake_sleep,
+            open_fn=opened.append,
+            now_fn=lambda: clock["now"],
+        )
+
+        self.assertEqual(len(opened), 1)
+        self.assertTrue(opened[0].endswith("_game1.html"))
+        self.assertTrue(os.path.isfile(opened[0]))
+
+    def test_watch_switches_to_newer_power_log_automatically(self):
+        d1 = os.path.join(self.tmp_dir.name, "Hearthstone_2026_01_01_00_00_00")
+        d2 = os.path.join(self.tmp_dir.name, "Hearthstone_2026_01_02_00_00_00")
+        os.makedirs(d1)
+        p1 = os.path.join(d1, "Power.log")
+        with open(p1, "w", encoding="utf-8", newline="\n") as f:
+            f.write(_make_completed_bg_game_log(playstate="WON"))
+        os.utime(p1, (1000, 1000))
+
+        out_dir = os.path.join(self.tmp_dir.name, "reports")
+        opened = []
+        clock = {"now": 10.0}
+        created_new = {"done": False}
+
+        def fake_sleep(sec):
+            clock["now"] += sec
+            if not created_new["done"]:
+                created_new["done"] = True
+                os.makedirs(d2)
+                p2 = os.path.join(d2, "Power.log")
+                with open(p2, "w", encoding="utf-8", newline="\n") as f:
+                    f.write(_make_completed_bg_game_log(playstate="WON"))
+                os.utime(p2, (2000, 2000))
+
+        with mock.patch.dict(os.environ, {"HEARTHSTONE_LOG_DIR": self.tmp_dir.name}):
+            bg_review.watch_power_log(
+                explicit_log_file=None,
+                base_output=out_dir + os.sep,
+                lang="ja",
+                emit_html=True,
+                auto_open=True,
+                interval=1.0,
+                include_existing=False,
+                card_catalog=self.ja_catalog,
+                max_cycles=2,
+                sleep_fn=fake_sleep,
+                open_fn=opened.append,
+                now_fn=lambda: clock["now"],
+            )
+
+        self.assertEqual(len(opened), 1)
+        self.assertTrue(opened[0].endswith("_game1.html"))
+
+    def test_watch_open_delay_and_no_open(self):
+        log_path = os.path.join(self.tmp_dir.name, "Power.log")
+        with open(log_path, "w", encoding="utf-8", newline="\n") as f:
+            f.write(_make_completed_bg_game_log(playstate="WON"))
+
+        out_dir = os.path.join(self.tmp_dir.name, "reports_delay")
+        open_events = []
+        clock = {"now": 100.0}
+
+        def fake_sleep(sec):
+            clock["now"] += sec
+
+        bg_review.watch_power_log(
+            explicit_log_file=log_path,
+            base_output=out_dir + os.sep,
+            lang="ja",
+            emit_html=True,
+            auto_open=True,
+            open_delay=10.0,
+            interval=5.0,
+            include_existing=True,
+            card_catalog=self.ja_catalog,
+            max_cycles=4,
+            sleep_fn=fake_sleep,
+            open_fn=lambda path: open_events.append((clock["now"], path)),
+            now_fn=lambda: clock["now"],
+        )
+
+        self.assertEqual(len(open_events), 1)
+        self.assertGreaterEqual(open_events[0][0], 110.0)
+
+        # auto_open=False の場合は生成するがブラウザを開かない
+        out_dir2 = os.path.join(self.tmp_dir.name, "reports_no_open")
+        opened2 = []
+        bg_review.watch_power_log(
+            explicit_log_file=log_path,
+            base_output=out_dir2 + os.sep,
+            lang="ja",
+            emit_html=True,
+            auto_open=False,
+            interval=1.0,
+            include_existing=True,
+            card_catalog=self.ja_catalog,
+            max_cycles=1,
+            sleep_fn=lambda _: None,
+            open_fn=opened2.append,
+            now_fn=lambda: 100.0,
+        )
+        self.assertEqual(opened2, [])
+        self.assertEqual(len(os.listdir(out_dir2)), 1)
+
+    def test_watcher_partial_line_and_playstate_fallback(self):
+        log_path = os.path.join(self.tmp_dir.name, "Power.log")
+        base = build_synthetic_power_log()
+        # 改行なしの不完全な行を末尾に書く
+        partial_tail = "D 10:05:35.000 GameState.DebugPrintPower() - TAG_CHANGE Entity=Test Player#1234 tag=PLAYSTATE value=LOST"
+        with open(log_path, "w", encoding="utf-8", newline="\n") as f:
+            f.write(base + partial_tail)
+
+        watcher = bg_review.PowerLogWatcher(log_path)
+        watcher.scan(now=10.0)
+        # まだ改行されていないため playstate_done は False
+        self.assertEqual(watcher.get_ready_games(now=30.0, fallback_grace_seconds=5.0), [])
+
+        # 改行が書き込まれると PLAYSTATE=LOST を検知
+        with open(log_path, "a", encoding="utf-8", newline="\n") as f:
+            f.write("\n")
+        watcher.scan(now=40.0)
+        # 猶予時間前は未確定
+        self.assertEqual(watcher.get_ready_games(now=43.0, fallback_grace_seconds=5.0), [])
+        # 猶予時間経過後にフォールバック確定
+        ready = watcher.get_ready_games(now=46.0, fallback_grace_seconds=5.0)
+        self.assertEqual(len(ready), 1)
+        self.assertEqual(ready[0]["bg_index"], 1)
+
+    def test_cli_open_and_watch_argument_handling(self):
+        log_path = os.path.join(self.tmp_dir.name, "Power.log")
+        with open(log_path, "w", encoding="utf-8", newline="\n") as f:
+            f.write(build_synthetic_power_log())
+        out_html = os.path.join(self.tmp_dir.name, "single.html")
+
+        with mock.patch.object(bg_review, "fetch_card_catalog", return_value=self.ja_catalog), \
+             mock.patch.object(bg_review, "open_html_in_browser") as m_open:
+            bg_review.main([log_path, "--offline", "--open", "-o", out_html])
+            m_open.assert_called_once_with(out_html)
+
+        with mock.patch.object(bg_review, "watch_power_log") as m_watch:
+            bg_review.main([log_path, "--watch", "--interval", "2.5", "--open-delay", "15", "--ai-text", "--offline"])
+            m_watch.assert_called_once()
+            kwargs = m_watch.call_args.kwargs
+            self.assertEqual(kwargs["explicit_log_file"], log_path)
+            self.assertEqual(kwargs["interval"], 2.5)
+            self.assertEqual(kwargs["open_delay"], 15.0)
+            self.assertTrue(kwargs["auto_open"])
+            self.assertTrue(kwargs["emit_ai"])
+
+        with self.assertRaises(SystemExit):
+            bg_review.main(["--watch", "--interval", "0"])
+        with self.assertRaises(SystemExit):
+            bg_review.main(["--watch", "--open-delay", "-1"])
+
+
+    def test_find_latest_power_log_with_explicit_log_dir(self):
+        hs_root = os.path.join(self.tmp_dir.name, "CustomDrive", "Hearthstone")
+        d1 = os.path.join(hs_root, "Logs", "Hearthstone_2026_02_01_10_00_00")
+        d2 = os.path.join(hs_root, "Logs", "Hearthstone_2026_02_02_10_00_00")
+        os.makedirs(d1)
+        os.makedirs(d2)
+        p1 = os.path.join(d1, "Power.log")
+        p2 = os.path.join(d2, "Power.log")
+        with open(p1, "w", encoding="utf-8") as f:
+            f.write("old")
+        with open(p2, "w", encoding="utf-8") as f:
+            f.write("new")
+        os.utime(p1, (1000, 1000))
+        os.utime(p2, (2000, 2000))
+
+        # Hearthstone ルート（Logs の親）や Logs 自体を指定しても最新 Power.log を拾える
+        self.assertEqual(bg_review.find_latest_power_log(log_dir=hs_root), p2)
+        self.assertEqual(bg_review.find_latest_power_log(log_dir=os.path.join(hs_root, "Logs")), p2)
+
+    def test_cli_watch_with_path_argument(self):
+        hs_logs = os.path.join(self.tmp_dir.name, "I_Hearthstone", "Logs")
+        d1 = os.path.join(hs_logs, "Hearthstone_2026_03_01_00_00_00")
+        os.makedirs(d1)
+        p1 = os.path.join(d1, "Power.log")
+        with open(p1, "w", encoding="utf-8", newline="\n") as f:
+            f.write(build_synthetic_power_log())
+
+        # --watch <Logsフォルダ> 形式で log_dir として渡される
+        with mock.patch.object(bg_review, "watch_power_log") as m_watch:
+            bg_review.main(["--watch", hs_logs, "--ai-text", "--offline"])
+            m_watch.assert_called_once()
+            self.assertIsNone(m_watch.call_args.kwargs["explicit_log_file"])
+            self.assertEqual(m_watch.call_args.kwargs["log_dir"], hs_logs)
+            self.assertTrue(m_watch.call_args.kwargs["emit_ai"])
+
+        # --watch <Power.logファイル> 形式で explicit_log_file として渡される
+        with mock.patch.object(bg_review, "watch_power_log") as m_watch:
+            bg_review.main(["--watch", p1, "--offline"])
+            m_watch.assert_called_once()
+            self.assertEqual(m_watch.call_args.kwargs["explicit_log_file"], p1)
+            self.assertIsNone(m_watch.call_args.kwargs["log_dir"])
+
+        # --watch のみ（パス省略）で自動検出モードになる
+        with mock.patch.object(bg_review, "watch_power_log") as m_watch:
+            bg_review.main(["--watch", "--ai-text", "--offline"])
+            m_watch.assert_called_once()
+            self.assertIsNone(m_watch.call_args.kwargs["explicit_log_file"])
+            self.assertIsNone(m_watch.call_args.kwargs["log_dir"])
+            self.assertTrue(m_watch.call_args.kwargs["emit_ai"])
+
+        # 未作成のディレクトリを --watch に渡した場合は log_dir 扱い（作成待ち）
+        future_dir = os.path.join(self.tmp_dir.name, "FutureDrive", "Logs")
+        with mock.patch.object(bg_review, "watch_power_log") as m_watch:
+            bg_review.main(["--watch", future_dir, "--offline"])
+            m_watch.assert_called_once()
+            self.assertIsNone(m_watch.call_args.kwargs["explicit_log_file"])
+            self.assertEqual(m_watch.call_args.kwargs["log_dir"], future_dir)
+
+        # 通常モードの位置引数にディレクトリを渡した場合はエラー
+        with self.assertRaises(SystemExit) as cm:
+            bg_review.main([hs_logs, "--offline"])
+        self.assertEqual(cm.exception.code, 1)
+
+        # log_file と --watch のパス同時指定はエラー
+        with self.assertRaises(SystemExit):
+            bg_review.main([p1, "--watch", hs_logs])
 
 
 if __name__ == "__main__":

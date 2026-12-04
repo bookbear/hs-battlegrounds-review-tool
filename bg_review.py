@@ -1,19 +1,22 @@
 import argparse
+import datetime
 import glob
 import gzip
 import html
 import json
 import os
+import pathlib
 import re
 import sys
 import tempfile
 import time
 import urllib.error
 import urllib.request
+import webbrowser
 
 
 # HearthstoneJSON カードマスタのローカルキャッシュ設定
-CATALOG_CACHE_VERSION = 1
+CATALOG_CACHE_VERSION = 2
 CATALOG_CACHE_TTL_SECONDS = 24 * 60 * 60
 
 # バトルグラウンド種族定義（現行プール10種族 + ナーガ復帰時用ラベル）
@@ -586,6 +589,9 @@ def _build_catalog_from_cards(cards, lang="ja"):
             "tribes": tribes,
             "hero_power_dbf_id": c.get("heroPowerDbfId"),
         }
+        rel_dbf = safe_int_or_none(c.get("battlegroundsRelatedCard"))
+        if rel_dbf is not None:
+            entry["related_card_dbf_id"] = rel_dbf
         if dbf_id is not None and cid:
             dbf_int = safe_int_or_none(dbf_id)
             if dbf_int is not None:
@@ -748,13 +754,50 @@ def fetch_card_catalog(
         return empty_catalog
 
 
-def find_latest_power_log():
-    """環境変数または Windows / macOS の標準インストール先から最新の Power.log を自動検出する"""
-    candidate_dirs = []
+def _collect_power_logs_in_dir(base_dir):
+    """指定ディレクトリ（Logs または Hearthstone インストール先）配下の Power.log 一覧を収集する"""
+    if not base_dir:
+        return []
+    expanded = os.path.expanduser(base_dir)
+    if not os.path.isdir(expanded):
+        return []
+
+    logs = []
+    seen = set()
+
+    def _add_log(path):
+        if os.path.isfile(path):
+            norm = os.path.normcase(os.path.abspath(path))
+            if norm not in seen:
+                seen.add(norm)
+                logs.append(path)
+
+    search_dirs = [expanded]
+    nested_logs = os.path.join(expanded, "Logs")
+    if os.path.isdir(nested_logs):
+        search_dirs.append(nested_logs)
+
+    for d in search_dirs:
+        for path in glob.glob(os.path.join(d, "Hearthstone_*", "Power.log")):
+            _add_log(path)
+        _add_log(os.path.join(d, "Power.log"))
+
+    return logs
+
+
+def find_latest_power_log(log_dir=None):
+    """指定ディレクトリ・環境変数・Windows / macOS の標準インストール先から最新の Power.log を検出する"""
+    if log_dir is not None:
+        logs = _collect_power_logs_in_dir(log_dir)
+        return max(logs, key=os.path.getmtime) if logs else None
+
     env_dir = os.environ.get("HEARTHSTONE_LOG_DIR")
     if env_dir:
-        candidate_dirs.append(os.path.expanduser(env_dir))
+        env_logs = _collect_power_logs_in_dir(env_dir)
+        if env_logs:
+            return max(env_logs, key=os.path.getmtime)
 
+    candidate_dirs = []
     if os.name == "nt":
         candidate_dirs.extend([
             r"C:\Program Files (x86)\Hearthstone\Logs",
@@ -772,20 +815,57 @@ def find_latest_power_log():
         ])
 
     logs = []
+    seen = set()
     for base_dir in candidate_dirs:
-        if not base_dir:
-            continue
-        logs.extend(glob.glob(os.path.join(base_dir, "Hearthstone_*", "Power.log")))
-        direct_log = os.path.join(base_dir, "Power.log")
-        if os.path.isfile(direct_log):
-            logs.append(direct_log)
+        for path in _collect_power_logs_in_dir(base_dir):
+            norm = os.path.normcase(os.path.abspath(path))
+            if norm not in seen:
+                seen.add(norm)
+                logs.append(path)
 
     if not logs:
         return None
     return max(logs, key=os.path.getmtime)
 
 
-def parse_power_log(log_path):
+class _LogLineRange:
+    """Power.log の指定バイト範囲を行単位で反復するコンテキストマネージャ"""
+
+    def __init__(self, log_path, start_offset=0, end_offset=None):
+        self.log_path = log_path
+        self.start_offset = start_offset or 0
+        self.end_offset = end_offset
+        self._fp = None
+
+    def __enter__(self):
+        if not self.start_offset and self.end_offset is None:
+            self._fp = open(self.log_path, encoding="utf-8", errors="ignore")
+            return self._fp
+        self._fp = open(self.log_path, "rb")
+        if self.start_offset:
+            self._fp.seek(self.start_offset)
+        return self._iter_binary_lines()
+
+    def _iter_binary_lines(self):
+        fp = self._fp
+        end_offset = self.end_offset
+        pos = self.start_offset
+        for raw_bytes in fp:
+            if end_offset is not None and pos >= end_offset:
+                break
+            line_len = len(raw_bytes)
+            if end_offset is not None and pos + line_len > end_offset:
+                raw_bytes = raw_bytes[: end_offset - pos]
+            pos += line_len
+            yield raw_bytes.decode("utf-8", errors="ignore")
+
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        if self._fp is not None:
+            self._fp.close()
+            self._fp = None
+
+
+def parse_power_log(log_path, start_offset=0, end_offset=None):
     """実ログ仕様に合わせてターン・リロール別の酒場提示・購入・所持金・恵み・終了時盤面/手札を抽出する"""
     games = []
     current_game = None
@@ -1403,7 +1483,7 @@ def parse_power_log(log_path):
             active_tavern_eids.pop(eid, None)
             need_new_roll = True
 
-    with open(log_path, encoding="utf-8", errors="ignore") as f:
+    with _LogLineRange(log_path, start_offset=start_offset, end_offset=end_offset) as f:
         for raw_line in f:
             # ゲーム種別・プレイヤー名の取得（DebugPrintGame行）
             if "GameState.DebugPrintGame() - " in raw_line and current_game:
@@ -1558,6 +1638,7 @@ def parse_power_log(log_path):
                     "banned_tribes": [],
                     "final_place": None,
                     "game_completed": False,
+                    "state_complete": False,
                     "playstate": "",
                     "game_type": "",
                     "is_battlegrounds": None,
@@ -1714,6 +1795,7 @@ def parse_power_log(log_path):
                             snapshot_combat_start()
                         finalize_combat_result()
                     current_game["game_completed"] = True
+                    current_game["state_complete"] = True
                     is_recruit_phase = False
                     continue
 
@@ -3234,12 +3316,85 @@ def generate_html(games, output_path, card_catalog=None, game_numbers=None, lang
         f.write("\n".join(html_parts))
 
 
+RELATED_CARD_INCLUDE_TYPES = {
+    "BATTLEGROUND_SPELL",
+    "SPELL",
+    "HERO_POWER",
+    "BATTLEGROUND_TRINKET",
+    "MINION",
+}
+
+
+def _should_include_related_card(rel_info):
+    """battlegroundsRelatedCard から辿った派生カードを辞書に含めるか判定する"""
+    if not rel_info or not rel_info.get("id"):
+        return False
+    ctype = rel_info.get("type", "")
+    if ctype not in RELATED_CARD_INCLUDE_TYPES:
+        return False
+    # 効果テキストのないバニラトークンミニオンは本体テキストで十分なため除外
+    if ctype == "MINION" and not rel_info.get("text"):
+        return False
+    return True
+
+
+def _resolve_related_dbf_id(cid, info, by_card_id):
+    """カードエントリ（およびゴールデン時の基底カード）から関連カード dbfId を解決する"""
+    rel_dbf = info.get("related_card_dbf_id")
+    if rel_dbf is None and cid.endswith("_G"):
+        base_info = by_card_id.get(cid[:-2])
+        if base_info:
+            rel_dbf = base_info.get("related_card_dbf_id")
+    return safe_int_or_none(rel_dbf) if rel_dbf is not None else None
+
+
+def _expand_related_card_ids(used_card_ids, by_card_id, by_dbf_id, max_depth=3):
+    """登場カードから battlegroundsRelatedCard を辿り、派生呪文・効果付きトークン等を補完する"""
+    expanded = set(used_card_ids)
+    queue = [(cid, 0) for cid in sorted(used_card_ids)]
+    idx = 0
+    while idx < len(queue):
+        cid, depth = queue[idx]
+        idx += 1
+        if depth >= max_depth:
+            continue
+        info = lookup_card_entry(cid, by_card_id)
+        if not info:
+            continue
+
+        candidate_dbfs = []
+        rel_dbf = _resolve_related_dbf_id(cid, info, by_card_id)
+        if rel_dbf is not None:
+            candidate_dbfs.append(rel_dbf)
+
+        # ヒーローの初期ヒロパが変身先ヒロパ等を参照している場合も辿る
+        hp_dbf = info.get("hero_power_dbf_id")
+        if hp_dbf is not None:
+            hp_dbf_int = safe_int_or_none(hp_dbf)
+            hp_info = by_dbf_id.get(hp_dbf_int) if hp_dbf_int is not None else None
+            if hp_info:
+                hp_rel_dbf = safe_int_or_none(hp_info.get("related_card_dbf_id"))
+                if hp_rel_dbf is not None:
+                    candidate_dbfs.append(hp_rel_dbf)
+
+        for target_dbf in candidate_dbfs:
+            rel_info = by_dbf_id.get(target_dbf)
+            if not _should_include_related_card(rel_info):
+                continue
+            rel_cid = rel_info["id"]
+            if rel_cid not in expanded:
+                expanded.add(rel_cid)
+                queue.append((rel_cid, depth + 1))
+    return expanded
+
+
 def build_catalog_entries(used_card_ids, card_catalog):
-    """登場した CardID のカード名・種別・グレード・効果・ヒーローパワー辞書を構築する"""
+    """登場した CardID（および参照される派生呪文・関連カード）の辞書を構築する"""
     by_card_id = card_catalog.get("by_card_id", {})
     by_dbf_id = card_catalog.get("by_dbf_id", {})
+    expanded_card_ids = _expand_related_card_ids(used_card_ids, by_card_id, by_dbf_id)
     catalog_entries = {}
-    for cid in sorted(used_card_ids):
+    for cid in sorted(expanded_card_ids):
         direct = by_card_id.get(cid)
         info = direct or lookup_card_entry(cid, by_card_id)
         if not info:
@@ -3883,6 +4038,487 @@ def build_ai_output_path(base_output, game_idx=None, ai_only=False):
     return f"{root}_ai.md"
 
 
+DEFAULT_WATCH_OUTPUT = os.path.join("reports", "bg_review.html")
+
+
+def normalize_watch_base_output(base_output):
+    """監視モード時の出力ベースパスを正規化する（未指定時は reports/bg_review.html）"""
+    if not base_output:
+        return DEFAULT_WATCH_OUTPUT
+    if base_output.endswith(("/", "\\")) or os.path.isdir(base_output):
+        return os.path.join(base_output, "bg_review.html")
+    return base_output
+
+
+def build_watch_output_path(base_output, game_idx, timestamp=None):
+    """監視モード時の日時付きHTML出力パスを生成する（例: reports/bg_review_YYYYMMDD_HHMMSS_game1.html）"""
+    ts = timestamp or datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+    effective = normalize_watch_base_output(base_output)
+    root, ext = os.path.splitext(effective)
+    if not ext:
+        ext = ".html"
+    return f"{root}_{ts}_game{game_idx}{ext}"
+
+
+def build_watch_ai_output_path(base_output, game_idx, timestamp=None, ai_only=False):
+    """監視モード時の日時付きAIテキスト出力パスを生成する"""
+    ts = timestamp or datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+    effective = normalize_watch_base_output(base_output)
+    root, ext = os.path.splitext(effective)
+    if ai_only and ext.lower() in (".md", ".txt"):
+        return f"{root}_{ts}_game{game_idx}{ext}"
+    return f"{root}_{ts}_game{game_idx}_ai.md"
+
+
+def open_html_in_browser(file_path):
+    """生成したHTMLファイルをデフォルトブラウザの新規タブで開く"""
+    abs_path = os.path.abspath(file_path)
+    uri = pathlib.Path(abs_path).as_uri()
+    return webbrowser.open_new_tab(uri)
+
+
+def resolve_watch_log_path(explicit_log_file=None, log_dir=None):
+    """監視対象の Power.log パスを解決する（未作成時は None）"""
+    if log_dir is not None:
+        return find_latest_power_log(log_dir=log_dir)
+    if explicit_log_file is not None:
+        if os.path.isdir(explicit_log_file):
+            return find_latest_power_log(log_dir=explicit_log_file)
+        return explicit_log_file if os.path.isfile(explicit_log_file) else None
+    log_file = find_latest_power_log()
+    if log_file and os.path.isfile(log_file):
+        return log_file
+    if os.path.isfile("Power.log"):
+        return os.path.abspath("Power.log")
+    return None
+
+
+class PowerLogWatcher:
+    """Power.log をバイトオフセット単位で増分スキャンし、完了したBG試合を検知する"""
+
+    _RE_PLAYER = re.compile(rb"Player EntityID=\d+ PlayerID=(\d+) GameAccountId=\[hi=\d+ lo=(\d+)\]")
+    _RE_GAME_TYPE = re.compile(rb"GameType=(\S+)")
+    _RE_PLAYER_NAME = re.compile(rb"PlayerID=(\d+), PlayerName=(.+)")
+    _RE_TAG_CHANGE = re.compile(rb"TAG_CHANGE Entity=(.+?) tag=(\S+) value=(\S+)")
+    _BG_MARKERS = (
+        b"CardID=TB_BaconShopBob",
+        b"CardID=TB_BaconShop_8P_PlayerE",
+        b"tag=BACON_BARTENDER_CARD_ID ",
+        b"tag=TECH_LEVEL_MANA_GEM ",
+    )
+
+    def __init__(self, log_path):
+        self.log_path = log_path
+        self.reset()
+
+    def reset(self):
+        self.offset = 0
+        self.games = []
+        self._bg_count = 0
+        self._current_my_pid = None
+        self._current_my_name = None
+        self._is_recruit_phase = False
+
+    def _is_bg_entry(self, entry):
+        return entry["is_battlegrounds"] is True or (
+            entry["is_battlegrounds"] is None and entry["has_bg_marker"]
+        )
+
+    def _ensure_bg_index(self, entry):
+        if entry["bg_index"] is None and entry["has_turn"] and self._is_bg_entry(entry):
+            self._bg_count += 1
+            entry["bg_index"] = self._bg_count
+
+    def scan(self, now=None):
+        """追記された完全な行だけを増分スキャンする。読み込みが進んだ場合 True を返す"""
+        if now is None:
+            now = time.monotonic()
+        if not os.path.isfile(self.log_path):
+            return False
+
+        file_size = os.path.getsize(self.log_path)
+        if file_size < self.offset:
+            self.reset()
+        if file_size == self.offset:
+            return False
+
+        progressed = False
+        with open(self.log_path, "rb") as f:
+            f.seek(self.offset)
+            pos = self.offset
+            for raw in f:
+                if not raw.endswith(b"\n"):
+                    break
+                line_start = pos
+                pos += len(raw)
+                self.offset = pos
+                progressed = True
+
+                cur = self.games[-1] if self.games else None
+                if cur is not None:
+                    cur["last_activity_at"] = now
+
+                if b"GameState.DebugPrint" not in raw:
+                    continue
+
+                if b"GameState.DebugPrintGame() - " in raw:
+                    if cur is None:
+                        continue
+                    g_part = raw.split(b"GameState.DebugPrintGame() - ", 1)[1].strip()
+                    m_gt = self._RE_GAME_TYPE.match(g_part)
+                    if m_gt:
+                        gtype = m_gt.group(1)
+                        cur["is_battlegrounds"] = gtype.startswith(b"GT_BATTLEGROUNDS")
+                        self._ensure_bg_index(cur)
+                        continue
+                    if cur["is_battlegrounds"] is False:
+                        continue
+                    m_pn = self._RE_PLAYER_NAME.match(g_part)
+                    if m_pn and self._current_my_pid is not None and m_pn.group(1) == self._current_my_pid:
+                        self._current_my_name = m_pn.group(2).strip()
+                    continue
+
+                if b"GameState.DebugPrintPower() - " not in raw:
+                    continue
+                p_part = raw.split(b"GameState.DebugPrintPower() - ", 1)[1].strip()
+
+                if p_part.startswith(b"CREATE_GAME"):
+                    if cur is not None and cur["end_offset"] is None:
+                        cur["end_offset"] = line_start
+                    new_entry = {
+                        "raw_index": len(self.games),
+                        "bg_index": None,
+                        "start_offset": line_start,
+                        "end_offset": None,
+                        "is_battlegrounds": None,
+                        "has_bg_marker": False,
+                        "has_turn": False,
+                        "state_complete": False,
+                        "playstate_done": False,
+                        "completed_at": None,
+                        "last_activity_at": now,
+                        "emitted": False,
+                    }
+                    self.games.append(new_entry)
+                    self._current_my_pid = None
+                    self._current_my_name = None
+                    self._is_recruit_phase = False
+                    continue
+
+                if cur is None or cur["is_battlegrounds"] is False:
+                    continue
+
+                if not cur["has_bg_marker"]:
+                    for marker in self._BG_MARKERS:
+                        if marker in p_part:
+                            cur["has_bg_marker"] = True
+                            self._ensure_bg_index(cur)
+                            break
+
+                if b"Player EntityID=" in p_part:
+                    m_pl = self._RE_PLAYER.search(p_part)
+                    if m_pl and m_pl.group(2) != b"0":
+                        self._current_my_pid = m_pl.group(1)
+                    continue
+
+                if b"TAG_CHANGE " not in p_part:
+                    continue
+
+                m_tc = self._RE_TAG_CHANGE.search(p_part)
+                if not m_tc:
+                    continue
+                ent_name, tag, value = m_tc.groups()
+
+                if ent_name == b"GameEntity" and tag == b"STATE" and value == b"COMPLETE":
+                    cur["state_complete"] = True
+                    if cur["completed_at"] is None:
+                        cur["completed_at"] = now
+                    continue
+
+                if self._current_my_name and ent_name == self._current_my_name:
+                    if tag == b"CURRENT_PLAYER":
+                        self._is_recruit_phase = value == b"1"
+                    elif tag == b"TURN" and self._is_recruit_phase:
+                        try:
+                            if int(value) > 0:
+                                cur["has_turn"] = True
+                                self._ensure_bg_index(cur)
+                        except ValueError:
+                            pass
+                    elif tag == b"PLAYSTATE" and value in (b"WON", b"LOST"):
+                        cur["playstate_done"] = True
+                        if cur["completed_at"] is None:
+                            cur["completed_at"] = now
+
+        return progressed
+
+    def mark_existing_completed_as_emitted(self):
+        """すでに完了している試合を出力済みとしてマークし、スキップしたBG試合数を返す"""
+        skipped = 0
+        for entry in self.games:
+            self._ensure_bg_index(entry)
+            is_done = entry["state_complete"] or entry["end_offset"] is not None or entry["playstate_done"]
+            if is_done and not entry["emitted"]:
+                entry["emitted"] = True
+                if entry["has_turn"] and self._is_bg_entry(entry):
+                    skipped += 1
+        return skipped
+
+    def has_in_progress_bg_game(self):
+        """未完了のまま進行中のBG試合があるか返す"""
+        for entry in self.games:
+            if entry["emitted"]:
+                continue
+            if entry["end_offset"] is None and not entry["state_complete"] and not entry["playstate_done"]:
+                if entry["is_battlegrounds"] is not False:
+                    return True
+        return False
+
+    def get_ready_games(self, now=None, fallback_grace_seconds=8.0):
+        """出力可能な完了済みBG試合リストを返す"""
+        if now is None:
+            now = time.monotonic()
+        ready = []
+        for entry in self.games:
+            if entry["emitted"]:
+                continue
+            self._ensure_bg_index(entry)
+            if not (entry["has_turn"] and self._is_bg_entry(entry)):
+                continue
+            if entry["state_complete"] or entry["end_offset"] is not None:
+                ready.append(entry)
+            elif entry["playstate_done"] and (now - entry["last_activity_at"]) >= fallback_grace_seconds:
+                ready.append(entry)
+        return ready
+
+
+def _log_watch(msg):
+    ts = datetime.datetime.now().strftime("%H:%M:%S")
+    print(f"[{ts}] {msg}", flush=True)
+
+
+def emit_watched_game(
+    log_path,
+    game_entry,
+    base_output,
+    card_catalog,
+    lang="ja",
+    emit_html=True,
+    emit_ai=False,
+    ai_only=False,
+    timestamp=None,
+):
+    """完了を検知した1試合分のみを解析してHTML/AIテキストを出力する"""
+    parsed_games = parse_power_log(
+        log_path,
+        start_offset=game_entry["start_offset"],
+        end_offset=game_entry["end_offset"],
+    )
+    if not parsed_games:
+        return None
+
+    game = parsed_games[0]
+    game_idx = game_entry["bg_index"] or 1
+    ts = timestamp or datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+    place = game.get("final_place")
+    place_str = f"{format_place(place, lang)}・" if place is not None else ""
+    turns_n = len(game["turns"])
+    html_path = None
+
+    if emit_html:
+        html_path = build_watch_output_path(base_output, game_idx, timestamp=ts)
+        generate_html(
+            [game],
+            html_path,
+            card_catalog=card_catalog,
+            game_numbers=[game_idx],
+            lang=lang,
+        )
+        size_kb = os.path.getsize(html_path) / 1024
+        _log_watch(
+            f"HTML出力完了: {os.path.abspath(html_path)} （第 {game_idx} 試合 / {place_str}{turns_n}T / {size_kb:.1f} KB）"
+        )
+
+    if emit_ai:
+        ai_path = build_watch_ai_output_path(base_output, game_idx, timestamp=ts, ai_only=ai_only)
+        generate_ai_text(
+            [game],
+            ai_path,
+            card_catalog=card_catalog,
+            game_numbers=[game_idx],
+            lang=lang,
+        )
+        size_kb = os.path.getsize(ai_path) / 1024
+        _log_watch(
+            f"AIテキスト出力完了: {os.path.abspath(ai_path)} （第 {game_idx} 試合 / {place_str}{turns_n}T / {size_kb:.1f} KB）"
+        )
+
+    return html_path
+
+
+def watch_power_log(
+    explicit_log_file=None,
+    log_dir=None,
+    base_output=None,
+    lang="ja",
+    emit_html=True,
+    emit_ai=False,
+    ai_only=False,
+    auto_open=True,
+    open_delay=0.0,
+    interval=3.0,
+    include_existing=False,
+    card_catalog=None,
+    refresh_cache=False,
+    offline=False,
+    fallback_grace_seconds=8.0,
+    max_cycles=None,
+    sleep_fn=time.sleep,
+    open_fn=open_html_in_browser,
+    now_fn=time.monotonic,
+):
+    """Power.log を定期監視し、バトルグラウンドの試合完了ごとにレポートを生成して開く"""
+    effective_base = normalize_watch_base_output(base_output)
+    if log_dir is None and explicit_log_file is not None and os.path.isdir(explicit_log_file):
+        log_dir = explicit_log_file
+        explicit_log_file = None
+
+    if log_dir is not None:
+        target_desc = f"{os.path.abspath(os.path.expanduser(log_dir))} 配下の最新 Power.log（新ログ自動追従）"
+    elif explicit_log_file:
+        target_desc = os.path.abspath(explicit_log_file)
+    else:
+        target_desc = "最新の Power.log（自動検出・新ログ自動追従）"
+    if auto_open and emit_html:
+        open_desc = f"有効（{open_delay:g}秒後）" if open_delay > 0 else "有効（即時）"
+    else:
+        open_desc = "無効"
+    _log_watch("監視モードを開始します（Ctrl+C で終了）")
+    _log_watch(f"  監視対象: {target_desc}")
+    _log_watch(f"  出力ベース: {os.path.abspath(effective_base)}")
+    _log_watch(f"  監視間隔: {interval:g}秒 / 自動オープン: {open_desc}")
+
+    if card_catalog is None:
+        card_catalog = fetch_card_catalog(
+            lang=lang,
+            refresh_cache=refresh_cache,
+            offline=offline,
+        )
+
+    watcher = None
+    pending_opens = []
+
+    def _flush_pending_opens(cur_now):
+        remaining = []
+        for ready_at, path in pending_opens:
+            if cur_now >= ready_at:
+                try:
+                    open_fn(path)
+                    _log_watch(f"ブラウザで開きました: {os.path.abspath(path)}")
+                except Exception as exc:
+                    _log_watch(f"警告: ブラウザで開けませんでした（{exc}）: {os.path.abspath(path)}")
+            else:
+                remaining.append((ready_at, path))
+        pending_opens[:] = remaining
+
+    def _process_ready_games(cur_watcher, cur_now):
+        ready_games = cur_watcher.get_ready_games(
+            now=cur_now,
+            fallback_grace_seconds=fallback_grace_seconds,
+        )
+        for entry in ready_games:
+            entry["emitted"] = True
+            try:
+                html_path = emit_watched_game(
+                    cur_watcher.log_path,
+                    entry,
+                    base_output=effective_base,
+                    card_catalog=card_catalog,
+                    lang=lang,
+                    emit_html=emit_html,
+                    emit_ai=emit_ai,
+                    ai_only=ai_only,
+                )
+            except OSError as exc:
+                entry["emitted"] = False
+                _log_watch(f"警告: ログ解析に失敗しました（次回リトライします）: {exc}")
+                continue
+
+            if html_path and auto_open and emit_html:
+                if open_delay > 0:
+                    pending_opens.append((cur_now + open_delay, html_path))
+                    _log_watch(f"{open_delay:g}秒後にブラウザで開きます: {os.path.basename(html_path)}")
+                else:
+                    try:
+                        open_fn(html_path)
+                        _log_watch(f"ブラウザで開きました: {os.path.abspath(html_path)}")
+                    except Exception as exc:
+                        _log_watch(f"警告: ブラウザで開けませんでした（{exc}）: {os.path.abspath(html_path)}")
+
+    now = now_fn()
+    initial_log = resolve_watch_log_path(explicit_log_file, log_dir=log_dir)
+    if initial_log:
+        watcher = PowerLogWatcher(initial_log)
+        try:
+            watcher.scan(now=now)
+        except OSError as exc:
+            _log_watch(f"警告: 初回スキャンに失敗しました（再試行します）: {exc}")
+        _log_watch(f"監視中: {os.path.abspath(initial_log)}")
+        if not include_existing:
+            skipped = watcher.mark_existing_completed_as_emitted()
+            if skipped > 0:
+                _log_watch(f"既存の完了済み試合 {skipped} 件をスキップしました。次の試合終了を待機しています...")
+            elif watcher.has_in_progress_bg_game():
+                _log_watch("進行中の試合を検出しました。試合終了後に自動でレポートを生成します...")
+            else:
+                _log_watch("新しい試合の終了を待機しています...")
+        else:
+            _process_ready_games(watcher, now)
+    else:
+        _log_watch("Power.log がまだ見つかりません。Hearthstone の起動・ログ作成を待機しています...")
+
+    cycles = 0
+    try:
+        while max_cycles is None or cycles < max_cycles:
+            cycles += 1
+            now = now_fn()
+            _flush_pending_opens(now)
+
+            latest_log = resolve_watch_log_path(explicit_log_file, log_dir=log_dir)
+            if latest_log and (
+                watcher is None or os.path.abspath(latest_log) != os.path.abspath(watcher.log_path)
+            ):
+                if watcher is not None:
+                    try:
+                        watcher.scan(now=now)
+                        _process_ready_games(watcher, now)
+                    except OSError:
+                        pass
+                watcher = PowerLogWatcher(latest_log)
+                _log_watch(f"新しい Power.log を検出しました: {os.path.abspath(latest_log)}")
+
+            if watcher is not None:
+                try:
+                    watcher.scan(now=now)
+                    _process_ready_games(watcher, now)
+                except OSError as exc:
+                    _log_watch(f"警告: Power.log の読み込みに失敗しました（次回リトライします）: {exc}")
+
+            now = now_fn()
+            _flush_pending_opens(now)
+
+            if max_cycles is not None and cycles >= max_cycles:
+                break
+
+            wait_sec = interval
+            if pending_opens:
+                next_open_at = min(ready_at for ready_at, _ in pending_opens)
+                wait_sec = max(0.05, min(interval, next_open_at - now))
+            sleep_fn(wait_sec)
+    except KeyboardInterrupt:
+        _log_watch("監視モードを終了しました。")
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(
         description="Hearthstone Power.log からバトルグラウンド振り返りHTML・AI分析用テキストを生成します。"
@@ -3896,8 +4532,8 @@ def main(argv=None):
     parser.add_argument(
         "-o",
         "--output",
-        default="bg_review_rolls.html",
-        help="出力ベースファイル名（デフォルト: bg_review_rolls.html）",
+        default=None,
+        help="出力ベースファイル名（通常時デフォルト: bg_review_rolls.html / --watch 時デフォルト: reports/bg_review.html）",
     )
     parser.add_argument(
         "-s",
@@ -3941,14 +4577,101 @@ def main(argv=None):
         action="store_true",
         help="ネットワークアクセスを行わず、ローカルキャッシュ（未取得時は CardID）のみ使用する",
     )
+    parser.add_argument(
+        "-w",
+        "--watch",
+        nargs="?",
+        const="",
+        default=None,
+        metavar="LOG_PATH",
+        help="Power.log または Logs フォルダを定期監視し、試合終了ごとに日時付きファイルを生成して自動でブラウザで開く（パス省略時は自動検出）",
+    )
+    parser.add_argument(
+        "--interval",
+        type=float,
+        default=3.0,
+        help="--watch 時の監視間隔（秒、デフォルト: 3.0）",
+    )
+    parser.add_argument(
+        "--open",
+        action="store_true",
+        help="生成した HTML をデフォルトブラウザで自動で開く（--watch 時はデフォルト有効）",
+    )
+    parser.add_argument(
+        "--no-open",
+        action="store_true",
+        help="生成した HTML をブラウザで自動で開かない（--watch 時の自動オープンを抑止）",
+    )
+    parser.add_argument(
+        "--open-delay",
+        type=float,
+        default=0.0,
+        help="--watch 時に試合終了検知からブラウザで開くまでの待機秒数（デフォルト: 0）",
+    )
+    parser.add_argument(
+        "--include-existing",
+        action="store_true",
+        help="--watch 開始時にすでに Power.log 内で完了している試合も初回に生成する",
+    )
     args = parser.parse_args(argv)
+
+    if args.interval <= 0:
+        parser.error("--interval は 0 より大きい値を指定してください。")
+    if args.open_delay < 0:
+        parser.error("--open-delay は 0 以上の値を指定してください。")
 
     emit_ai = args.ai_text or args.ai_only
     emit_html = not args.ai_only
 
+    if args.watch is not None:
+        if args.watch and args.log_file is not None:
+            parser.error("log_file と --watch のパスは同時に指定できません。")
+        if args.game:
+            print("注意: --watch モードでは --game オプションは無視され、新しく完了した全試合が出力されます。")
+
+        watch_target = args.watch or args.log_file
+        watch_log_file = None
+        watch_log_dir = None
+        if watch_target:
+            expanded = os.path.expanduser(watch_target)
+            if os.path.isfile(expanded):
+                watch_log_file = expanded
+            elif os.path.isdir(expanded):
+                watch_log_dir = expanded
+            elif os.path.splitext(expanded)[1].lower() == ".log":
+                watch_log_file = expanded
+            else:
+                watch_log_dir = expanded
+
+        auto_open = emit_html and (not args.no_open)
+        watch_power_log(
+            explicit_log_file=watch_log_file,
+            log_dir=watch_log_dir,
+            base_output=args.output,
+            lang=args.lang,
+            emit_html=emit_html,
+            emit_ai=emit_ai,
+            ai_only=args.ai_only,
+            auto_open=auto_open,
+            open_delay=args.open_delay,
+            interval=args.interval,
+            include_existing=args.include_existing,
+            refresh_cache=args.refresh_cache,
+            offline=args.offline,
+        )
+        return
+
+    output_base = args.output or "bg_review_rolls.html"
+
     if args.log_file is not None:
-        if not os.path.exists(args.log_file):
-            print(f"指定されたログファイルが見つかりませんでした: {args.log_file}")
+        if not os.path.isfile(args.log_file):
+            if os.path.isdir(args.log_file):
+                print(
+                    f"ディレクトリが指定されました: {args.log_file}\n"
+                    f"監視モードでフォルダを指定する場合は `--watch {args.log_file}` を使用してください。"
+                )
+            else:
+                print(f"指定されたログファイルが見つかりませんでした: {args.log_file}")
             sys.exit(1)
         log_file = args.log_file
     else:
@@ -3979,13 +4702,15 @@ def main(argv=None):
         offline=args.offline,
     )
 
+    generated_html_paths = []
+
     if args.split:
         for game_idx, game in target_pairs:
             place = game.get("final_place")
             place_str = f"{format_place(place, args.lang)}・" if place is not None else ""
             turns_n = len(game["turns"])
             if emit_html:
-                out_path = build_split_output_path(args.output, game_idx)
+                out_path = build_split_output_path(output_base, game_idx)
                 generate_html(
                     [game],
                     out_path,
@@ -3993,10 +4718,11 @@ def main(argv=None):
                     game_numbers=[game_idx],
                     lang=args.lang,
                 )
+                generated_html_paths.append(out_path)
                 size_kb = os.path.getsize(out_path) / 1024
                 print(f"HTML出力完了: {os.path.abspath(out_path)} （第 {game_idx} 試合 / {place_str}{turns_n}T / {size_kb:.1f} KB）")
             if emit_ai:
-                ai_path = build_ai_output_path(args.output, game_idx=game_idx, ai_only=args.ai_only)
+                ai_path = build_ai_output_path(output_base, game_idx=game_idx, ai_only=args.ai_only)
                 generate_ai_text(
                     [game],
                     ai_path,
@@ -4012,15 +4738,16 @@ def main(argv=None):
         if emit_html:
             generate_html(
                 games_to_write,
-                args.output,
+                output_base,
                 card_catalog=card_catalog,
                 game_numbers=game_nums,
                 lang=args.lang,
             )
-            size_kb = os.path.getsize(args.output) / 1024
-            print(f"HTML出力完了: {os.path.abspath(args.output)} （{len(games_to_write)} / 全 {len(parsed_games)} 試合 / {size_kb:.1f} KB）")
+            generated_html_paths.append(output_base)
+            size_kb = os.path.getsize(output_base) / 1024
+            print(f"HTML出力完了: {os.path.abspath(output_base)} （{len(games_to_write)} / 全 {len(parsed_games)} 試合 / {size_kb:.1f} KB）")
         if emit_ai:
-            ai_path = build_ai_output_path(args.output, game_idx=None, ai_only=args.ai_only)
+            ai_path = build_ai_output_path(output_base, game_idx=None, ai_only=args.ai_only)
             generate_ai_text(
                 games_to_write,
                 ai_path,
@@ -4030,6 +4757,10 @@ def main(argv=None):
             )
             size_kb = os.path.getsize(ai_path) / 1024
             print(f"AIテキスト出力完了: {os.path.abspath(ai_path)} （{len(games_to_write)} / 全 {len(parsed_games)} 試合 / {size_kb:.1f} KB）")
+
+    if args.open and not args.no_open:
+        for html_path in generated_html_paths:
+            open_html_in_browser(html_path)
 
 
 if __name__ == "__main__":

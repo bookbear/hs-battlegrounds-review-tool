@@ -11,6 +11,7 @@ Python標準ライブラリのみで動作するため、追加パッケージ�
 ## 主な機能
 
 - **バトルグラウンド自動抽出**: `Power.log` 内の複数試合からバトルグラウンド（`GT_BATTLEGROUNDS*`）のみを自動で切り出して解析します。
+- **プレイ中リアルタイム監視＆自動オープン（`--watch`）**: プレイ中に `Power.log` を定期監視し、試合終了ごとに日時付きのHTMLレポートを生成して自動でブラウザで開きます。Hearthstone の再起動による新しい `Power.log` への自動追従や、増分スキャンによる低負荷動作にも対応しています。
 - **ターン・リロール単位の記録**:
   - 各リロールでの酒場提示ミニオン／呪文、前ターンからの凍結持ち越し、購入したカード
   - 各行動前後の所持金・最大所持金
@@ -41,7 +42,7 @@ Python標準ライブラリのみで動作するため、追加パッケージ�
 
 ## 必要環境
 
-- **Python 3.x**（標準ライブラリのみ使用：`argparse`, `glob`, `gzip`, `html`, `json`, `os`, `re`, `sys`, `tempfile`, `time`, `urllib.error`, `urllib.request`）
+- **Python 3.x**（標準ライブラリのみ使用：`argparse`, `datetime`, `glob`, `gzip`, `html`, `json`, `os`, `pathlib`, `re`, `sys`, `tempfile`, `time`, `urllib.error`, `urllib.request`, `webbrowser`）
 - **インターネット接続**（任意：HearthstoneJSON からのカードマスタ・カード画像取得に使用。取得したカードマスタはローカルに24時間キャッシュされ、オフライン時や通信失敗時はローカルキャッシュまたは CardID ベースで動作します）
 
 ---
@@ -52,8 +53,8 @@ Hearthstone で `Power.log` を出力するには、Hearthstone の設定ファ�
 
 スクリプトは以下の順でログファイルを探索します。
 
-1. コマンドライン引数で指定された `log_file`
-2. 環境変数 `HEARTHSTONE_LOG_DIR`、または Windows / macOS 標準インストール先の最新ログ（`Hearthstone_*/Power.log`）
+1. コマンドライン引数で指定された `log_file` または `--watch <パス>`
+2. 環境変数 `HEARTHSTONE_LOG_DIR`、または Windows（Cドライブ） / macOS 標準インストール先の最新ログ（`Hearthstone_*/Power.log`）
 3. カレントディレクトリの `Power.log`
 
 ---
@@ -69,20 +70,38 @@ python bg_review.py [log_file] [オプション]
 | オプション | 短縮形 | 説明 |
 | --- | --- | --- |
 | `log_file` | - | 解析対象の `Power.log` パス（省略時は自動検出） |
-| `--output` | `-o` | 出力ベースファイル名（デフォルト: `bg_review_rolls.html`） |
+| `--output` | `-o` | 出力ベースファイル名（通常時デフォルト: `bg_review_rolls.html` / `--watch` 時デフォルト: `reports/bg_review.html`） |
 | `--split` | `-s` | 試合ごとに個別ファイルへ分割出力（HTML・AIテキスト両方に適用） |
 | `--game` | `-g` | 出力する試合番号を指定（1始まり、複数指定可。例: `-g 1 3`） |
 | `--ai-text` | `-a` | HTMLに加えて、AI読み込み用の軽量Markdown（`*_ai.md`）も出力 |
 | `--ai-only` | - | HTMLを生成せず、AI用Markdownのみ出力 |
 | `--lang` | `-l` | 出力レポート（HTML・AI用Markdown）の言語を指定（`ja` / `en`、デフォルト: `ja`） |
+| `--watch [LOG_PATH]` | `-w` | `Power.log` または `Logs` フォルダを定期監視し、試合終了ごとに日時付きファイルを生成して自動でブラウザで開く（パス省略時は自動検出） |
+| `--interval` | - | `--watch` 時の監視間隔（秒、デフォルト: `3.0`） |
+| `--open` | - | 生成した HTML をデフォルトブラウザで自動で開く（`--watch` 時はデフォルト有効） |
+| `--no-open` | - | 生成した HTML をブラウザで自動で開かない（`--watch` 時の自動オープンを抑止） |
+| `--open-delay` | - | `--watch` 時に試合終了検知からブラウザで開くまでの待機秒数（デフォルト: `0`） |
+| `--include-existing` | - | `--watch` 開始時にすでにログ内で完了している試合も初回に生成する（デフォルトはスキップ） |
 | `--refresh-cache` | - | ローカルキャッシュを無視して HearthstoneJSON から最新カードマスタを再取得 |
 | `--offline` | - | ネットワークアクセスを行わず、ローカルキャッシュ（未取得時は CardID）のみ使用 |
 
 ### 実行例
 
 ```bash
-# 最新の Power.log を自動検出して bg_review_rolls.html を生成
-python bg_review.py
+# プレイ中に Power.log を定期監視し、試合終了ごとに reports/ へHTMLを生成して自動で開く
+python bg_review.py --watch
+
+# 監視モード＋AI用Markdownも同時生成、最終戦闘アニメのネタバレ防止に30秒遅延して開く
+python bg_review.py --watch --ai-text --open-delay 30
+
+# 別ドライブの Logs フォルダを明示指定して監視（Hearthstone 再起動時の新ログにも自動追従）
+python bg_review.py --watch I:\Hearthstone\Logs
+
+# 監視モードで自動オープンせずファイル生成のみ行う（出力先フォルダ指定）
+python bg_review.py --watch --no-open -o my_reports/
+
+# 最新の Power.log を自動検出して bg_review_rolls.html を生成し、そのままブラウザで開く
+python bg_review.py --open
 
 # 指定した Power.log を解析し、HTML と AI用Markdown の両方を出力
 python bg_review.py Power.log --ai-text
@@ -102,8 +121,6 @@ python bg_review.py Power.log --ai-only -o review.md
 # パッチ直後などにカードマスタのキャッシュを強制更新して実行
 python bg_review.py Power.log --refresh-cache
 
-# ユニットテストの実行
-python -m unittest discover -s tests -v
 ```
 
 ---
@@ -113,9 +130,10 @@ python -m unittest discover -s tests -v
 - **HTMLレポート（デフォルト: `bg_review_rolls.html`）**
   - ブラウザで開いて、ターンごとのリロール履歴・盤面・戦闘結果・ロビー状況を視覚的に振り返ることができます。
   - `--split` 指定時は `<ベース名>_game1.html`, `<ベース名>_game2.html` ... として出力されます。
+  - `--watch` 指定時はデフォルトで `reports/bg_review_YYYYMMDD_HHMMSS_game1.html` のように日時付きファイル名で蓄積されるため、日をまたいだり Hearthstone を再起動しても過去ファイルが上書きされません。監視開始時点で既に完了済みの試合はスキップされ、進行中の試合や新しく始まった試合が完了したタイミングで自動生成＆オープンされます（`Ctrl+C` で終了）。
 - **AI用Markdown（`*_ai.md`）**
-  - `--ai-text` 指定時は `<ベース名>_ai.md`（分割時は `<ベース名>_game1_ai.md`）として出力されます。
-  - `--ai-only` で `-o` に `.md` または `.txt` を指定した場合は、そのファイル名（分割時は `<ベース名>_game1.md`）で出力されます。
+  - `--ai-text` 指定時は `<ベース名>_ai.md`（分割時は `<ベース名>_game1_ai.md`、`--watch` 時は `<ベース名>_YYYYMMDD_HHMMSS_game1_ai.md`）として出力されます。
+  - `--ai-only` で `-o` に `.md` または `.txt` を指定した場合は、そのファイル名（分割時は `<ベース名>_game1.md`、`--watch` 時は `<ベース名>_YYYYMMDD_HHMMSS_game1.md`）で出力されます。
 
 ---
 

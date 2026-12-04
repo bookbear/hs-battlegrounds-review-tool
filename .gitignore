@@ -4,6 +4,7 @@ ai/
 *.spec
 bg_review*.html
 bg_review*.md
+reports/
 __pycache__/
 *.pyc
 !sample/
