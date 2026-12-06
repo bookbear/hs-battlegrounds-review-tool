@@ -42,7 +42,8 @@ Python標準ライブラリのみで動作するため、追加パッケージ�
 
 ## 必要環境
 
-- **Python 3.x**（標準ライブラリのみ使用：`argparse`, `datetime`, `glob`, `gzip`, `html`, `json`, `os`, `pathlib`, `re`, `sys`, `tempfile`, `time`, `urllib.error`, `urllib.request`, `webbrowser`）
+- **Windows 版実行ファイル（`bg_review.exe`）** を [Releases](https://github.com/bookbear/hs-battlegrounds-review-tool/releases) からダウンロードして使う場合は **Python のインストールは不要** です（ダブルクリックで監視モードが起動します）。
+- スクリプトを直接実行する場合: **Python 3.9 以上**（標準ライブラリのみ使用：`argparse`, `datetime`, `glob`, `gzip`, `html`, `json`, `os`, `pathlib`, `re`, `sys`, `tempfile`, `time`, `urllib.error`, `urllib.request`, `webbrowser`）
 - **インターネット接続**（任意：HearthstoneJSON からのカードマスタ・カード画像取得に使用。取得したカードマスタはローカルに24時間キャッシュされ、オフライン時や通信失敗時はローカルキャッシュまたは CardID ベースで動作します）
 
 ---
@@ -53,23 +54,25 @@ Hearthstone で `Power.log` を出力するには、Hearthstone の設定ファ�
 
 スクリプトは以下の順でログファイルを探索します。
 
-1. コマンドライン引数で指定された `log_file` または `--watch <パス>`
-2. 環境変数 `HEARTHSTONE_LOG_DIR`、または Windows（Cドライブ） / macOS 標準インストール先の最新ログ（`Hearthstone_*/Power.log`）
-3. カレントディレクトリの `Power.log`
+1. コマンドライン引数で指定された `--log <パス>` または `--watch <パス>`
+2. 環境変数 `HEARTHSTONE_LOG_DIR`
+3. 起動中の Hearthstone プロセスから自動検出したインストール先の最新ログ（別ドライブにも対応）
+4. Windows レジストリのインストール情報・Windows（Cドライブ） / macOS 標準インストール先の最新ログ（`Hearthstone_*/Power.log`）
+5. カレントディレクトリの `Power.log`
 
 ---
 
 ## 使い方
 
 ```bash
-python bg_review.py [log_file] [オプション]
+python bg_review.py [オプション]
 ```
 
 ### オプション一覧
 
 | オプション | 短縮形 | 説明 |
 | --- | --- | --- |
-| `log_file` | - | 解析対象の `Power.log` パス（省略時は自動検出） |
+| `--log PATH` | - | 単発解析対象の `Power.log` パス（省略時は自動検出） |
 | `--output` | `-o` | 出力ベースファイル名（通常時デフォルト: `bg_review_rolls.html` / `--watch` 時デフォルト: `reports/bg_review.html`） |
 | `--split` | `-s` | 試合ごとに個別ファイルへ分割出力（HTML・AIテキスト両方に適用） |
 | `--game` | `-g` | 出力する試合番号を指定（1始まり、複数指定可。例: `-g 1 3`） |
@@ -78,8 +81,7 @@ python bg_review.py [log_file] [オプション]
 | `--lang` | `-l` | 出力レポート（HTML・AI用Markdown）の言語を指定（`ja` / `en`、デフォルト: `ja`） |
 | `--watch [LOG_PATH]` | `-w` | `Power.log` または `Logs` フォルダを定期監視し、試合終了ごとに日時付きファイルを生成して自動でブラウザで開く（パス省略時は自動検出） |
 | `--interval` | - | `--watch` 時の監視間隔（秒、デフォルト: `3.0`） |
-| `--open` | - | 生成した HTML をデフォルトブラウザで自動で開く（`--watch` 時はデフォルト有効） |
-| `--no-open` | - | 生成した HTML をブラウザで自動で開かない（`--watch` 時の自動オープンを抑止） |
+| `--open` / `--no-open` | - | 生成した HTML をデフォルトブラウザで自動で開くか（デフォルト: `--watch` 時は開く / 単発解析時は開かない） |
 | `--open-delay` | - | `--watch` 時に試合終了検知からブラウザで開くまでの待機秒数（デフォルト: `0`） |
 | `--include-existing` | - | `--watch` 開始時にすでにログ内で完了している試合も初回に生成する（デフォルトはスキップ） |
 | `--refresh-cache` | - | ローカルキャッシュを無視して HearthstoneJSON から最新カードマスタを再取得 |
@@ -88,7 +90,9 @@ python bg_review.py [log_file] [オプション]
 ### 実行例
 
 ```bash
-# プレイ中に Power.log を定期監視し、試合終了ごとに reports/ へHTMLを生成して自動で開く
+# 引数なしで実行すると --watch と同じ監視モードで起動（試合終了ごとに reports/ へHTMLを生成して自動で開く）
+python bg_review.py
+# 明示的に --watch を指定しても同じ動作
 python bg_review.py --watch
 
 # 監視モード＋AI用Markdownも同時生成、最終戦闘アニメのネタバレ防止に30秒遅延して開く
@@ -104,22 +108,22 @@ python bg_review.py --watch --no-open -o my_reports/
 python bg_review.py --open
 
 # 指定した Power.log を解析し、HTML と AI用Markdown の両方を出力
-python bg_review.py Power.log --ai-text
+python bg_review.py --log Power.log --ai-text
 
 # 英語で HTML と AI用Markdown を出力
-python bg_review.py Power.log --ai-text --lang en
+python bg_review.py --log Power.log --ai-text --lang en
 
 # 試合ごとにファイルを分割して出力（例: bg_review_rolls_game1.html など）
-python bg_review.py Power.log --split
+python bg_review.py --log Power.log --split
 
 # 1試合目と3試合目だけを抽出して出力
-python bg_review.py Power.log --game 1 3
+python bg_review.py --log Power.log --game 1 3
 
 # AI分析用の軽量Markdownのみを指定ファイル名で出力
-python bg_review.py Power.log --ai-only -o review.md
+python bg_review.py --log Power.log --ai-only -o review.md
 
 # パッチ直後などにカードマスタのキャッシュを強制更新して実行
-python bg_review.py Power.log --refresh-cache
+python bg_review.py --log Power.log --refresh-cache
 
 ```
 

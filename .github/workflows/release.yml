@@ -1,0 +1,79 @@
+name: Build and Release Windows EXE
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v1.0.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Install PyInstaller
+        run: python -m pip install --upgrade pip pyinstaller
+
+      - name: Build bg_review.exe
+        run: python -m PyInstaller --onefile --console --name bg_review --clean --noconfirm bg_review.py
+
+      - name: Smoke test bg_review.exe
+        shell: pwsh
+        run: |
+          .\dist\bg_review.exe --help
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Generate SHA256 checksum
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash -Path dist\bg_review.exe -Algorithm SHA256).Hash.ToLower()
+          "$hash  bg_review.exe" | Set-Content -Path dist\bg_review.exe.sha256 -Encoding ascii
+
+      - name: Publish GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          TARGET_SHA: ${{ github.sha }}
+        run: |
+          $tag = if ($env:EVENT_NAME -eq "workflow_dispatch") { $env:INPUT_TAG.Trim() } else { $env:REF_NAME }
+          if (-not $tag) {
+            Write-Error "Release tag is empty."
+            exit 1
+          }
+
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag dist/bg_review.exe dist/bg_review.exe.sha256 --clobber
+          } elseif ($env:EVENT_NAME -eq "workflow_dispatch") {
+            gh release create $tag dist/bg_review.exe dist/bg_review.exe.sha256 `
+              --title $tag `
+              --target $env:TARGET_SHA `
+              --generate-notes
+          } else {
+            gh release create $tag dist/bg_review.exe dist/bg_review.exe.sha256 `
+              --title $tag `
+              --verify-tag `
+              --generate-notes
+          }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

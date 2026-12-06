@@ -785,8 +785,161 @@ def _collect_power_logs_in_dir(base_dir):
     return logs
 
 
+def _detect_running_hearthstone_dirs():
+    """起動中の Hearthstone プロセスからインストールディレクトリを検出する（失敗時は空リスト）"""
+    dirs = []
+    seen = set()
+
+    def _add_dir(d):
+        if not d:
+            return
+        d = d.strip().strip('"')
+        if not d:
+            return
+        norm = os.path.normcase(os.path.abspath(d))
+        if norm not in seen:
+            seen.add(norm)
+            dirs.append(d)
+
+    if os.name == "nt":
+        try:
+            import ctypes
+            import ctypes.wintypes as wt
+
+            TH32CS_SNAPPROCESS = 0x00000002
+            PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+            INVALID_HANDLE_VALUE = ctypes.c_void_p(-1).value
+
+            class PROCESSENTRY32W(ctypes.Structure):
+                _fields_ = [
+                    ("dwSize", wt.DWORD),
+                    ("cntUsage", wt.DWORD),
+                    ("th32ProcessID", wt.DWORD),
+                    ("th32DefaultHeapID", ctypes.c_size_t),
+                    ("th32ModuleID", wt.DWORD),
+                    ("cntThreads", wt.DWORD),
+                    ("th32ParentProcessID", wt.DWORD),
+                    ("pcPriClassBase", wt.LONG),
+                    ("dwFlags", wt.DWORD),
+                    ("szExeFile", wt.WCHAR * 260),
+                ]
+
+            k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            k32.CreateToolhelp32Snapshot.restype = wt.HANDLE
+            k32.CreateToolhelp32Snapshot.argtypes = [wt.DWORD, wt.DWORD]
+            k32.Process32FirstW.restype = wt.BOOL
+            k32.Process32FirstW.argtypes = [wt.HANDLE, ctypes.POINTER(PROCESSENTRY32W)]
+            k32.Process32NextW.restype = wt.BOOL
+            k32.Process32NextW.argtypes = [wt.HANDLE, ctypes.POINTER(PROCESSENTRY32W)]
+            k32.OpenProcess.restype = wt.HANDLE
+            k32.OpenProcess.argtypes = [wt.DWORD, wt.BOOL, wt.DWORD]
+            k32.QueryFullProcessImageNameW.restype = wt.BOOL
+            k32.QueryFullProcessImageNameW.argtypes = [
+                wt.HANDLE,
+                wt.DWORD,
+                wt.LPWSTR,
+                ctypes.POINTER(wt.DWORD),
+            ]
+            k32.CloseHandle.restype = wt.BOOL
+            k32.CloseHandle.argtypes = [wt.HANDLE]
+
+            snap = k32.CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)
+            if snap and snap != INVALID_HANDLE_VALUE:
+                try:
+                    pe = PROCESSENTRY32W()
+                    pe.dwSize = ctypes.sizeof(PROCESSENTRY32W)
+                    ok = k32.Process32FirstW(snap, ctypes.byref(pe))
+                    while ok:
+                        if pe.szExeFile.lower() == "hearthstone.exe":
+                            h_proc = k32.OpenProcess(
+                                PROCESS_QUERY_LIMITED_INFORMATION, False, pe.th32ProcessID
+                            )
+                            if h_proc:
+                                try:
+                                    buf = ctypes.create_unicode_buffer(4096)
+                                    size = wt.DWORD(len(buf))
+                                    if k32.QueryFullProcessImageNameW(
+                                        h_proc, 0, buf, ctypes.byref(size)
+                                    ):
+                                        _add_dir(os.path.dirname(buf.value))
+                                finally:
+                                    k32.CloseHandle(h_proc)
+                        ok = k32.Process32NextW(snap, ctypes.byref(pe))
+                finally:
+                    k32.CloseHandle(snap)
+        except Exception:
+            pass
+    elif sys.platform == "darwin":
+        try:
+            import subprocess
+
+            res = subprocess.run(
+                ["ps", "-axo", "comm="],
+                capture_output=True,
+                text=True,
+                timeout=2,
+                check=False,
+            )
+            if res.returncode == 0:
+                marker = "/hearthstone.app/contents/macos/hearthstone"
+                for line in res.stdout.splitlines():
+                    p = line.strip()
+                    idx = p.lower().find(marker)
+                    if idx > 0:
+                        _add_dir(p[:idx])
+        except Exception:
+            pass
+
+    return dirs
+
+
+def _detect_hearthstone_install_dirs_from_registry():
+    """Windows レジストリのアンインストール情報から Hearthstone のインストール先を取得する"""
+    if os.name != "nt":
+        return []
+    dirs = []
+    seen = set()
+    try:
+        import winreg
+
+        subkeys = (
+            r"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\Hearthstone",
+            r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Hearthstone",
+        )
+        for root in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
+            for sub in subkeys:
+                try:
+                    with winreg.OpenKey(root, sub) as key:
+                        val, _ = winreg.QueryValueEx(key, "InstallLocation")
+                        if isinstance(val, str):
+                            cleaned = val.strip().strip('"')
+                            if cleaned:
+                                norm = os.path.normcase(os.path.abspath(cleaned))
+                                if norm not in seen:
+                                    seen.add(norm)
+                                    dirs.append(cleaned)
+                except OSError:
+                    continue
+    except Exception:
+        pass
+    return dirs
+
+
+def _collect_unique_power_logs(candidate_dirs):
+    """複数候補ディレクトリから Power.log を重複排除して収集する"""
+    logs = []
+    seen = set()
+    for base_dir in candidate_dirs:
+        for path in _collect_power_logs_in_dir(base_dir):
+            norm = os.path.normcase(os.path.abspath(path))
+            if norm not in seen:
+                seen.add(norm)
+                logs.append(path)
+    return logs
+
+
 def find_latest_power_log(log_dir=None):
-    """指定ディレクトリ・環境変数・Windows / macOS の標準インストール先から最新の Power.log を検出する"""
+    """指定ディレクトリ・環境変数・起動中プロセス・レジストリ・標準インストール先から最新の Power.log を検出する"""
     if log_dir is not None:
         logs = _collect_power_logs_in_dir(log_dir)
         return max(logs, key=os.path.getmtime) if logs else None
@@ -797,8 +950,16 @@ def find_latest_power_log(log_dir=None):
         if env_logs:
             return max(env_logs, key=os.path.getmtime)
 
+    # 起動中の Hearthstone プロセスがある場合はそのインストール先のログを最優先
+    running_dirs = _detect_running_hearthstone_dirs()
+    if running_dirs:
+        running_logs = _collect_unique_power_logs(running_dirs)
+        if running_logs:
+            return max(running_logs, key=os.path.getmtime)
+
     candidate_dirs = []
     if os.name == "nt":
+        candidate_dirs.extend(_detect_hearthstone_install_dirs_from_registry())
         candidate_dirs.extend([
             r"C:\Program Files (x86)\Hearthstone\Logs",
             r"C:\Program Files\Hearthstone\Logs",
@@ -814,15 +975,7 @@ def find_latest_power_log(log_dir=None):
             "/Applications/Hearthstone/Logs",
         ])
 
-    logs = []
-    seen = set()
-    for base_dir in candidate_dirs:
-        for path in _collect_power_logs_in_dir(base_dir):
-            norm = os.path.normcase(os.path.abspath(path))
-            if norm not in seen:
-                seen.add(norm)
-                logs.append(path)
-
+    logs = _collect_unique_power_logs(candidate_dirs)
     if not logs:
         return None
     return max(logs, key=os.path.getmtime)
@@ -4520,13 +4673,15 @@ def watch_power_log(
 
 
 def main(argv=None):
+    raw_argv = list(sys.argv[1:]) if argv is None else list(argv)
     parser = argparse.ArgumentParser(
-        description="Hearthstone Power.log からバトルグラウンド振り返りHTML・AI分析用テキストを生成します。"
+        description="Hearthstone Power.log からバトルグラウンド振り返りHTML・AI分析用テキストを生成します（引数なし起動時は --watch と同じ監視モードで動作します）。"
     )
     parser.add_argument(
-        "log_file",
-        nargs="?",
+        "--log",
+        dest="log_file",
         default=None,
+        metavar="PATH",
         help="解析対象の Power.log パス（省略時は自動検出）",
     )
     parser.add_argument(
@@ -4594,13 +4749,9 @@ def main(argv=None):
     )
     parser.add_argument(
         "--open",
-        action="store_true",
-        help="生成した HTML をデフォルトブラウザで自動で開く（--watch 時はデフォルト有効）",
-    )
-    parser.add_argument(
-        "--no-open",
-        action="store_true",
-        help="生成した HTML をブラウザで自動で開かない（--watch 時の自動オープンを抑止）",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="生成した HTML をデフォルトブラウザで自動で開くか（デフォルト: --watch 時は開く / 単発解析時は開かない）",
     )
     parser.add_argument(
         "--open-delay",
@@ -4613,7 +4764,11 @@ def main(argv=None):
         action="store_true",
         help="--watch 開始時にすでに Power.log 内で完了している試合も初回に生成する",
     )
-    args = parser.parse_args(argv)
+    args = parser.parse_args(raw_argv)
+
+    # 引数なし起動（exe のダブルクリック含む）は --watch と同じ監視モードにする
+    if not raw_argv and args.watch is None:
+        args.watch = ""
 
     if args.interval <= 0:
         parser.error("--interval は 0 より大きい値を指定してください。")
@@ -4625,7 +4780,7 @@ def main(argv=None):
 
     if args.watch is not None:
         if args.watch and args.log_file is not None:
-            parser.error("log_file と --watch のパスは同時に指定できません。")
+            parser.error("--log と --watch のパスは同時に指定できません。")
         if args.game:
             print("注意: --watch モードでは --game オプションは無視され、新しく完了した全試合が出力されます。")
 
@@ -4643,7 +4798,7 @@ def main(argv=None):
             else:
                 watch_log_dir = expanded
 
-        auto_open = emit_html and (not args.no_open)
+        auto_open = emit_html and args.open is not False
         watch_power_log(
             explicit_log_file=watch_log_file,
             log_dir=watch_log_dir,
@@ -4679,7 +4834,7 @@ def main(argv=None):
         if (not log_file or not os.path.exists(log_file)) and os.path.exists("Power.log"):
             log_file = "Power.log"
         if not log_file or not os.path.exists(log_file):
-            print("Power.log が見つかりませんでした。引数にファイルパスを指定してください。")
+            print("Power.log が見つかりませんでした。--log でファイルパスを指定してください。")
             sys.exit(1)
 
     print(f"解析中: {log_file}")
@@ -4758,7 +4913,7 @@ def main(argv=None):
             size_kb = os.path.getsize(ai_path) / 1024
             print(f"AIテキスト出力完了: {os.path.abspath(ai_path)} （{len(games_to_write)} / 全 {len(parsed_games)} 試合 / {size_kb:.1f} KB）")
 
-    if args.open and not args.no_open:
+    if args.open:
         for html_path in generated_html_paths:
             open_html_in_browser(html_path)
 

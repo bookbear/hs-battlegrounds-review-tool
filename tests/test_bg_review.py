@@ -1025,7 +1025,7 @@ class TestCLIAndLogDiscovery(unittest.TestCase):
             with open("Power.log", "w", encoding="utf-8") as f:
                 f.write(build_synthetic_power_log())
             with self.assertRaises(SystemExit) as cm:
-                bg_review.main(["nonexistent.log", "--offline"])
+                bg_review.main(["--log", "nonexistent.log", "--offline"])
             self.assertEqual(cm.exception.code, 1)
         finally:
             os.chdir(orig_cwd)
@@ -1044,7 +1044,7 @@ class TestCLIAndLogDiscovery(unittest.TestCase):
 
         out_html = os.path.join(self.tmp_dir.name, "out", "report.html")
         with mock.patch.dict(os.environ, {"BG_REVIEW_CACHE_DIR": cache_dir}):
-            bg_review.main([log_path, "--ai-text", "--lang", "en", "--offline", "-o", out_html])
+            bg_review.main(["--log", log_path, "--ai-text", "--lang", "en", "--offline", "-o", out_html])
 
         out_ai = os.path.join(self.tmp_dir.name, "out", "report_ai.md")
         self.assertTrue(os.path.isfile(out_html))
@@ -1332,11 +1332,11 @@ class TestWatchMode(unittest.TestCase):
 
         with mock.patch.object(bg_review, "fetch_card_catalog", return_value=self.ja_catalog), \
              mock.patch.object(bg_review, "open_html_in_browser") as m_open:
-            bg_review.main([log_path, "--offline", "--open", "-o", out_html])
+            bg_review.main(["--log", log_path, "--offline", "--open", "-o", out_html])
             m_open.assert_called_once_with(out_html)
 
         with mock.patch.object(bg_review, "watch_power_log") as m_watch:
-            bg_review.main([log_path, "--watch", "--interval", "2.5", "--open-delay", "15", "--ai-text", "--offline"])
+            bg_review.main(["--log", log_path, "--watch", "--interval", "2.5", "--open-delay", "15", "--ai-text", "--offline"])
             m_watch.assert_called_once()
             kwargs = m_watch.call_args.kwargs
             self.assertEqual(kwargs["explicit_log_file"], log_path)
@@ -1344,6 +1344,23 @@ class TestWatchMode(unittest.TestCase):
             self.assertEqual(kwargs["open_delay"], 15.0)
             self.assertTrue(kwargs["auto_open"])
             self.assertTrue(kwargs["emit_ai"])
+
+        # --no-open で監視モードの自動オープンを抑止できる
+        with mock.patch.object(bg_review, "watch_power_log") as m_watch:
+            bg_review.main(["--watch", "--no-open", "--offline"])
+            self.assertFalse(m_watch.call_args.kwargs["auto_open"])
+
+        # --no-open を付けた単発解析ではブラウザを開かない
+        with mock.patch.object(bg_review, "fetch_card_catalog", return_value=self.ja_catalog), \
+             mock.patch.object(bg_review, "open_html_in_browser") as m_open:
+            bg_review.main(["--log", log_path, "--offline", "--no-open", "-o", out_html])
+            m_open.assert_not_called()
+
+        # 指定なしの単発解析もブラウザを開かない
+        with mock.patch.object(bg_review, "fetch_card_catalog", return_value=self.ja_catalog), \
+             mock.patch.object(bg_review, "open_html_in_browser") as m_open:
+            bg_review.main(["--log", log_path, "--offline", "-o", out_html])
+            m_open.assert_not_called()
 
         with self.assertRaises(SystemExit):
             bg_review.main(["--watch", "--interval", "0"])
@@ -1409,14 +1426,115 @@ class TestWatchMode(unittest.TestCase):
             self.assertIsNone(m_watch.call_args.kwargs["explicit_log_file"])
             self.assertEqual(m_watch.call_args.kwargs["log_dir"], future_dir)
 
-        # 通常モードの位置引数にディレクトリを渡した場合はエラー
+        # 単発解析モードの --log にディレクトリを渡した場合はエラー
         with self.assertRaises(SystemExit) as cm:
-            bg_review.main([hs_logs, "--offline"])
+            bg_review.main(["--log", hs_logs, "--offline"])
         self.assertEqual(cm.exception.code, 1)
 
-        # log_file と --watch のパス同時指定はエラー
+        # --log と --watch のパス同時指定はエラー
         with self.assertRaises(SystemExit):
-            bg_review.main([p1, "--watch", hs_logs])
+            bg_review.main(["--log", p1, "--watch", hs_logs])
+
+        # 位置引数は廃止されているためエラー（終了コード 2）
+        with self.assertRaises(SystemExit) as cm:
+            bg_review.main([p1, "--offline"])
+        self.assertEqual(cm.exception.code, 2)
+
+    def test_find_latest_power_log_from_running_process_and_registry(self):
+        proc_root = os.path.join(self.tmp_dir.name, "RunningDrive", "Hearthstone")
+        reg_root = os.path.join(self.tmp_dir.name, "RegistryDrive", "Hearthstone")
+        proc_dir = os.path.join(proc_root, "Logs", "Hearthstone_2026_04_01_00_00_00")
+        reg_dir = os.path.join(reg_root, "Logs", "Hearthstone_2026_04_02_00_00_00")
+        os.makedirs(proc_dir)
+        os.makedirs(reg_dir)
+        proc_log = os.path.join(proc_dir, "Power.log")
+        reg_log = os.path.join(reg_dir, "Power.log")
+        with open(proc_log, "w", encoding="utf-8") as f:
+            f.write("running")
+        with open(reg_log, "w", encoding="utf-8") as f:
+            f.write("registry")
+        os.utime(proc_log, (1000, 1000))
+        os.utime(reg_log, (2000, 2000))
+
+        # 起動中プロセスのインストール先が最優先される
+        env_clean = {k: v for k, v in os.environ.items() if k != "HEARTHSTONE_LOG_DIR"}
+        with mock.patch.dict(os.environ, env_clean, clear=True),              mock.patch.object(bg_review, "_detect_running_hearthstone_dirs", return_value=[proc_root]),              mock.patch.object(bg_review, "_detect_hearthstone_install_dirs_from_registry", return_value=[reg_root]):
+            self.assertEqual(bg_review.find_latest_power_log(), proc_log)
+
+        # 未起動時はレジストリのインストール先へフォールバックする
+        with mock.patch.dict(os.environ, env_clean, clear=True),              mock.patch.object(bg_review, "_detect_running_hearthstone_dirs", return_value=[]),              mock.patch.object(bg_review, "_detect_hearthstone_install_dirs_from_registry", return_value=[reg_root]):
+            self.assertEqual(bg_review.find_latest_power_log(), reg_log)
+
+        # HEARTHSTONE_LOG_DIR が明示されている場合は起動中プロセスより優先
+        with mock.patch.dict(os.environ, {"HEARTHSTONE_LOG_DIR": reg_root}),              mock.patch.object(bg_review, "_detect_running_hearthstone_dirs", return_value=[proc_root]):
+            self.assertEqual(bg_review.find_latest_power_log(), reg_log)
+
+    def test_watch_discovers_log_when_hearthstone_process_starts_later(self):
+        hs_root = os.path.join(self.tmp_dir.name, "LateStartDrive", "Hearthstone")
+        hs_log_dir = os.path.join(hs_root, "Logs", "Hearthstone_2026_04_05_12_00_00")
+        os.makedirs(hs_log_dir)
+        late_log = os.path.join(hs_log_dir, "Power.log")
+        out_base = os.path.join(self.tmp_dir.name, "reports_late", "bg_review.html")
+
+        # 最初は未起動（空）、2回目のポーリングでプロセス起動＋ログ作成される想定
+        call_state = {"n": 0}
+
+        def fake_detect_running():
+            call_state["n"] += 1
+            if call_state["n"] == 1:
+                return []
+            if not os.path.exists(late_log):
+                with open(late_log, "w", encoding="utf-8", newline="\n") as f:
+                    f.write(_make_completed_bg_game_log(playstate="WON"))
+            return [hs_root]
+
+        opened = []
+        env_clean = {k: v for k, v in os.environ.items() if k != "HEARTHSTONE_LOG_DIR"}
+        with mock.patch.dict(os.environ, env_clean, clear=True),              mock.patch.object(bg_review, "_detect_running_hearthstone_dirs", side_effect=fake_detect_running),              mock.patch.object(bg_review, "_detect_hearthstone_install_dirs_from_registry", return_value=[]),              mock.patch.object(bg_review, "_collect_unique_power_logs", side_effect=lambda dirs: bg_review._collect_power_logs_in_dir(dirs[0]) if dirs == [hs_root] else []):
+            bg_review.watch_power_log(
+                base_output=out_base,
+                lang="ja",
+                emit_html=True,
+                emit_ai=False,
+                auto_open=True,
+                interval=1.0,
+                include_existing=False,
+                card_catalog=self.ja_catalog,
+                max_cycles=2,
+                sleep_fn=lambda _: None,
+                open_fn=lambda p: opened.append(p),
+                now_fn=lambda: 100.0,
+            )
+
+        self.assertEqual(len(opened), 1)
+        self.assertTrue(os.path.exists(opened[0]))
+
+    def test_cli_no_args_defaults_to_watch_mode(self):
+        with mock.patch.object(bg_review, "watch_power_log") as m_watch_no_args:
+            bg_review.main([])
+            m_watch_no_args.assert_called_once()
+            no_args_kwargs = m_watch_no_args.call_args.kwargs
+
+        with mock.patch.object(bg_review, "watch_power_log") as m_watch_explicit:
+            bg_review.main(["--watch"])
+            m_watch_explicit.assert_called_once()
+            explicit_kwargs = m_watch_explicit.call_args.kwargs
+
+        # 引数なし実行は --watch と完全に同じ引数で watch_power_log を呼ぶ
+        self.assertEqual(no_args_kwargs, explicit_kwargs)
+        self.assertIsNone(no_args_kwargs["explicit_log_file"])
+        self.assertIsNone(no_args_kwargs["log_dir"])
+        self.assertTrue(no_args_kwargs["auto_open"])
+
+        # オプション付き実行（例: --offline のみ）は従来通り単発解析モード
+        log_path = os.path.join(self.tmp_dir.name, "Power.log")
+        with open(log_path, "w", encoding="utf-8", newline="\n") as f:
+            f.write(build_synthetic_power_log())
+        out_html = os.path.join(self.tmp_dir.name, "oneshot.html")
+        with mock.patch.object(bg_review, "watch_power_log") as m_watch,              mock.patch.object(bg_review, "find_latest_power_log", return_value=log_path),              mock.patch.object(bg_review, "fetch_card_catalog", return_value=self.ja_catalog):
+            bg_review.main(["--offline", "-o", out_html])
+            m_watch.assert_not_called()
+            self.assertTrue(os.path.isfile(out_html))
 
 
 if __name__ == "__main__":
