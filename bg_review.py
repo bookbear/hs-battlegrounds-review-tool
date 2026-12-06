@@ -4673,6 +4673,12 @@ def watch_power_log(
 
 
 def main(argv=None):
+    for _stream in (sys.stdout, sys.stderr):
+        if _stream is not None and hasattr(_stream, "reconfigure"):
+            try:
+                _stream.reconfigure(errors="replace")
+            except Exception:
+                pass
     raw_argv = list(sys.argv[1:]) if argv is None else list(argv)
     parser = argparse.ArgumentParser(
         description="Hearthstone Power.log からバトルグラウンド振り返りHTML・AI分析用テキストを生成します（引数なし起動時は --watch と同じ監視モードで動作します）。"
