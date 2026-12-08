@@ -86,6 +86,19 @@ CARD_RACE_LABELS_BY_LANG = {
     },
 }
 
+SHOP_BUFF_TRIBE_BY_CARD_ID = {
+    "BG_ShopBuff_Beast": "BEAST",
+    "BG_ShopBuff_Demon": "DEMON",
+    "BG_ShopBuff_Dragon": "DRAGON",
+    "BG_ShopBuff_Elemental": "ELEMENTAL",
+    "BG_ShopBuff_Mech": "MECH",
+    "BG_ShopBuff_Murloc": "MURLOC",
+    "BG_ShopBuff_Naga": "NAGA",
+    "BG_ShopBuff_Pirate": "PIRATE",
+    "BG_ShopBuff_Quilboar": "QUILLBOAR",
+    "BG_ShopBuff_Undead": "UNDEAD",
+}
+
 DISCOVER_SOURCE_LABELS_BY_LANG = {
     "ja": {
         "TB_BaconShop_Triples_01": "トリプル報酬",
@@ -114,6 +127,7 @@ I18N = {
         "kw_poison": "猛毒",
         "kw_venom": "毒袋",
         "kw_wf": "疾風",
+        "kw_stealth": "隠れ身",
         "gold_title": "所持金 {num}",
         "tier_cost_title": "ターン開始時の酒場グレードアップ必要コイン数",
         "tier_cost_label": "開始時UP費用",
@@ -163,6 +177,11 @@ I18N = {
         "roll_nth": "{n}回目リロール後",
         "gold_at_roll": "ロール時",
         "gold_after_action": "行動後",
+        "tavern_buff_label": "酒場バフ",
+        "tavern_buff_tribe_label": "酒場バフ({tribe})",
+        "tavern_spell_buff_label": "酒場呪文バフ",
+        "tavern_buff_title": "このロール時点の酒場バフ",
+        "tavern_spell_buff_title": "このロール時点の酒場の呪文バフ",
         "shop_lineup": "酒場のラインナップ",
         "badge_frozen": "凍結継続",
         "bought_in_roll": "このロールで購入",
@@ -198,6 +217,43 @@ I18N = {
         "combat_loss": "敗北 (-{dmg})",
         "combat_tie": "引き分け",
         "combat_header": "⚔ 戦闘結果・対戦相手",
+        "replay_btn": "▶ 戦闘を再現（{n}手）",
+        "replay_btn_no_atk": "▶ 戦闘を再現",
+        "replay_modal_aria": "戦闘リプレイ",
+        "replay_prev_turn": "◀ 前のターン",
+        "replay_next_turn": "次のターン ▶",
+        "replay_turn_label": "ターン {turn}",
+        "replay_game_turn_label": "第{game}試合 ターン {turn}",
+        "replay_shortcuts": "Space: 再生/停止 ・ ←/→: コマ送り ・ R: 再再生 ・ Esc: 閉じる",
+        "replay_phase_before": "攻撃前",
+        "replay_phase_after": "攻撃後",
+        "replay_again": "🔄 もう一度",
+        "replay_first": "最初",
+        "replay_prev": "1手戻る",
+        "replay_play": "▶ 再生",
+        "replay_pause": "⏸ 一時停止",
+        "replay_next": "1手進む",
+        "replay_last": "最後",
+        "replay_log_head": "⚔ 戦闘ログ（クリックで移動）",
+        "replay_steps_count": "{n} ステップ",
+        "replay_opp_hero": "相手ヒーロー",
+        "replay_my_hero": "自分ヒーロー",
+        "replay_empty_board": "盤面ミニオンなし",
+        "replay_tag_start": "開始",
+        "replay_tag_soc": "開始時",
+        "replay_tag_end": "決着",
+        "replay_tag_me": "自",
+        "replay_tag_opp": "敵",
+        "replay_msg_start": "戦闘開始（自 {my}体 vs 敵 {opp}体）",
+        "replay_msg_soc": "戦闘開始時効果が発動",
+        "replay_msg_win": "勝利！相手ヒーローに {dmg} ダメージ",
+        "replay_msg_loss": "敗北…自ヒーローに {dmg} ダメージ",
+        "replay_shield_pop": "🛡 盾割れ!",
+        "replay_shield_pop_log": "✨ 盾割れ×{n}",
+        "replay_multi_hit": "⚡ 複数ヒット({n}体)",
+        "replay_dead": "💀 撃破",
+        "replay_summon": "✨ 召喚",
+        "replay_summon_log": "✨ 召喚: {names}",
         "opp_board_label": "相手の盤面（{n}体）",
         "end_turn_header": "ターン終了時の状況",
         "modal_close_aria": "閉じる",
@@ -267,6 +323,7 @@ I18N = {
         "kw_poison": "Poisonous",
         "kw_venom": "Venomous",
         "kw_wf": "Windfury",
+        "kw_stealth": "Stealth",
         "gold_title": "Gold {num}",
         "tier_cost_title": "Tavern upgrade cost at start of turn",
         "tier_cost_label": "Start Upgrade Cost",
@@ -316,6 +373,11 @@ I18N = {
         "roll_nth": "After Reroll #{n}",
         "gold_at_roll": "At Roll",
         "gold_after_action": "After Actions",
+        "tavern_buff_label": "Tavern Buff",
+        "tavern_buff_tribe_label": "Tavern ({tribe})",
+        "tavern_spell_buff_label": "Tavern Spell",
+        "tavern_buff_title": "Tavern buff during this roll",
+        "tavern_spell_buff_title": "Tavern spell buff during this roll",
         "shop_lineup": "Tavern Offerings",
         "badge_frozen": "Frozen",
         "bought_in_roll": "Bought This Roll",
@@ -351,6 +413,43 @@ I18N = {
         "combat_loss": "Loss (-{dmg})",
         "combat_tie": "Tie",
         "combat_header": "⚔ Combat Result & Opponent",
+        "replay_btn": "▶ Replay Combat ({n})",
+        "replay_btn_no_atk": "▶ Replay Combat",
+        "replay_modal_aria": "Combat Replay",
+        "replay_prev_turn": "◀ Prev Turn",
+        "replay_next_turn": "Next Turn ▶",
+        "replay_turn_label": "Turn {turn}",
+        "replay_game_turn_label": "Game {game} · Turn {turn}",
+        "replay_shortcuts": "Space: Play/Pause · ←/→: Step · R: Replay hit · Esc: Close",
+        "replay_phase_before": "Before",
+        "replay_phase_after": "After",
+        "replay_again": "🔄 Replay Hit",
+        "replay_first": "First",
+        "replay_prev": "Prev",
+        "replay_play": "▶ Play",
+        "replay_pause": "⏸ Pause",
+        "replay_next": "Next",
+        "replay_last": "Last",
+        "replay_log_head": "⚔ Combat Log (Click to jump)",
+        "replay_steps_count": "{n} steps",
+        "replay_opp_hero": "Opponent Hero",
+        "replay_my_hero": "Your Hero",
+        "replay_empty_board": "No minions on board",
+        "replay_tag_start": "Start",
+        "replay_tag_soc": "SoC",
+        "replay_tag_end": "Finish",
+        "replay_tag_me": "Me",
+        "replay_tag_opp": "Opp",
+        "replay_msg_start": "Combat Start ({my} vs {opp})",
+        "replay_msg_soc": "Start of Combat triggers",
+        "replay_msg_win": "Victory! Dealt {dmg} damage to opponent",
+        "replay_msg_loss": "Defeat… Took {dmg} damage",
+        "replay_shield_pop": "🛡 Shield Pop!",
+        "replay_shield_pop_log": "✨ Shield Pop×{n}",
+        "replay_multi_hit": "⚡ Multi-hit ({n})",
+        "replay_dead": "💀 Killed",
+        "replay_summon": "✨ Summoned",
+        "replay_summon_log": "✨ Summoned: {names}",
         "opp_board_label": "Opponent's Board ({n})",
         "end_turn_header": "End of Turn State",
         "modal_close_aria": "Close",
@@ -1038,6 +1137,11 @@ def parse_power_log(log_path, start_offset=0, end_offset=None):
     temp_resources = 0
     in_reroll_block = False
 
+    # 酒場バフ追跡用の状態変数
+    shop_buff_eids = set()
+    tavern_spell_atk = 0
+    tavern_spell_hp = 0
+
     # リロール・凍結追跡用の状態変数
     active_tavern_eids = {}  # 現在酒場(PLAY)に並んでいる {eid: card_id}
     frozen_from_prev_turn = []  # 前ターン終了時に凍結していた card_id リスト
@@ -1061,6 +1165,16 @@ def parse_power_log(log_path, start_offset=0, end_offset=None):
     combat_opp_hero_snap = None
     combat_opp_hero_powers_snap = []
     combat_my_hp_before = None
+    board_visual_state = 1
+    block_stack = []
+    combat_replay_active = False
+    combat_replay_frozen = False
+    combat_replay_started = False
+    combat_replay_steps = []
+    combat_replay_attack_stack = []
+    combat_replay_pending_dmg = None
+    combat_replay_my_hero_snap = None
+    combat_replay_opp_hero_snap = None
 
     re_player = re.compile(r"Player EntityID=(\d+) PlayerID=(\d+) GameAccountId=\[hi=\d+ lo=(\d+)\]")
     re_player_name = re.compile(r"PlayerID=(\d+), PlayerName=(.+)")
@@ -1073,7 +1187,10 @@ def parse_power_log(log_path, start_offset=0, end_offset=None):
     re_choice_id = re.compile(r"id=(\d+)")
     re_ref_card_id = re.compile(r"cardId=([^\s\]]*)")
     re_entity_name = re.compile(r"\[entityName=(.+?) id=(\d+) ")
-    re_attack_block = re.compile(r"BLOCK_START BlockType=ATTACK Entity=\[.*?id=(\d+).*?\]")
+    re_block_start = re.compile(r"BLOCK_START BlockType=(\S+)\s+Entity=(?:\[.*?id=(\d+).*?\]|(\S+))")
+    re_meta_data = re.compile(r"META_DATA - Meta=(\S+)\s+Data=(\d+)\s+InfoCount=(\d+)")
+    re_meta_info = re.compile(r"Info\[\d+\]\s*=\s*(?:\[.*?id=(\d+).*?\]|(\d+))")
+    re_hide_entity = re.compile(r"HIDE_ENTITY - Entity=(?:\[.*?id=(\d+).*?\]|(\d+))")
 
     def current_gold():
         return max(0, resources + temp_resources - resources_used)
@@ -1104,6 +1221,7 @@ def parse_power_log(log_path, start_offset=0, end_offset=None):
                 "poisonous": 0,
                 "venomous": 0,
                 "windfury": 0,
+                "stealth": 0,
                 "player_id": "",
                 "tech_level": 1,
                 "place": 0,
@@ -1118,6 +1236,8 @@ def parse_power_log(log_path, start_offset=0, end_offset=None):
                 "is_pool_minion": 0,
                 "entered_play": False,
                 "subsets": set(),
+                "script_num_1": 0,
+                "script_num_2": 0,
                 "was_in_tavern": False,
                 "offered_recorded": False,
                 "bought_recorded": False,
@@ -1130,6 +1250,8 @@ def parse_power_log(log_path, start_offset=0, end_offset=None):
         ent["card_id"] = card_id
         if not ent["card_history"] or ent["card_history"][-1] != card_id:
             ent["card_history"].append(card_id)
+        if card_id == "BG_ShopBuff" or card_id in SHOP_BUFF_TRIBE_BY_CARD_ID:
+            shop_buff_eids.add(ent["id"])
 
     def add_dark_gift(ent, dg_cid):
         norm = normalize_dark_gift_id(dg_cid)
@@ -1166,7 +1288,17 @@ def parse_power_log(log_path, start_offset=0, end_offset=None):
         elif tag == "TAUNT":
             ent["taunt"] = safe_int(value, ent["taunt"])
         elif tag == "DIVINE_SHIELD":
-            ent["divine_shield"] = safe_int(value, ent["divine_shield"])
+            old_ds = ent["divine_shield"]
+            new_ds = safe_int(value, ent["divine_shield"])
+            ent["divine_shield"] = new_ds
+            if (
+                combat_replay_active
+                and not combat_replay_frozen
+                and combat_replay_attack_stack
+                and old_ds == 1
+                and new_ds == 0
+            ):
+                combat_replay_attack_stack[-1]["shield_pops"].append(ent["id"])
         elif tag == "REBORN":
             ent["reborn"] = safe_int(value, ent["reborn"])
         elif tag == "POISONOUS":
@@ -1175,6 +1307,12 @@ def parse_power_log(log_path, start_offset=0, end_offset=None):
             ent["venomous"] = safe_int(value, ent["venomous"])
         elif tag == "WINDFURY":
             ent["windfury"] = safe_int(value, ent["windfury"])
+        elif tag == "STEALTH":
+            ent["stealth"] = safe_int(value, ent["stealth"])
+        elif tag == "TAG_SCRIPT_DATA_NUM_1":
+            ent["script_num_1"] = safe_int(value, ent["script_num_1"])
+        elif tag == "TAG_SCRIPT_DATA_NUM_2":
+            ent["script_num_2"] = safe_int(value, ent["script_num_2"])
         elif tag == "PLAYER_ID":
             ent["player_id"] = value
         elif tag == "PLAYER_TECH_LEVEL":
@@ -1301,6 +1439,139 @@ def parse_power_log(log_path, start_offset=0, end_offset=None):
             "dark_gifts": collect_dark_gifts_for_entity(ent),
         }
 
+    def snap_replay_minion(ent):
+        return {
+            "id": ent["id"],
+            "cid": ent["card_id"],
+            "name": ent["name"],
+            "atk": ent["atk"],
+            "hp": ent["health"] - ent["damage"],
+            "maxHp": ent["health"],
+            "pos": ent["zone_pos"],
+            "g": 1 if ent["premium"] else 0,
+            "t": 1 if ent["taunt"] else 0,
+            "ds": 1 if ent["divine_shield"] else 0,
+            "rb": 1 if ent["reborn"] else 0,
+            "p": 1 if ent["poisonous"] else 0,
+            "vn": 1 if ent["venomous"] else 0,
+            "wf": 1 if ent["windfury"] else 0,
+            "st": 1 if ent["stealth"] else 0,
+        }
+
+    def snap_replay_boards():
+        my_b = [
+            e
+            for e in entities.values()
+            if e["controller"] == my_pid
+            and e["zone"] == "PLAY"
+            and e["card_type"] == "MINION"
+            and e["card_id"]
+        ]
+        opp_b = [
+            e
+            for e in entities.values()
+            if e["controller"] == bob_pid
+            and e["zone"] == "PLAY"
+            and e["card_type"] == "MINION"
+            and e["card_id"]
+        ]
+        my_b.sort(key=lambda e: (e["zone_pos"], safe_int(e["id"])))
+        opp_b.sort(key=lambda e: (e["zone_pos"], safe_int(e["id"])))
+        return [snap_replay_minion(e) for e in my_b], [snap_replay_minion(e) for e in opp_b]
+
+    def opp_combat_hero_in_play():
+        if not opp_combat_hero_eid:
+            return False
+        oh = entities.get(opp_combat_hero_eid)
+        return bool(oh and oh["zone"] == "PLAY")
+
+    def ensure_replay_start_snap(allow_without_opp_hero=False):
+        nonlocal combat_replay_started, combat_replay_my_hero_snap, combat_replay_opp_hero_snap
+        if combat_replay_started or not combat_replay_active:
+            return
+        oh = entities.get(opp_combat_hero_eid) if opp_combat_hero_eid else None
+        if not oh:
+            for e in entities.values():
+                if (
+                    e["controller"] == bob_pid
+                    and e["zone"] == "PLAY"
+                    and e["card_type"] == "HERO"
+                    and e["card_id"]
+                    and e["card_id"] != "TB_BaconShopBob"
+                ):
+                    oh = e
+                    break
+        if oh:
+            combat_replay_opp_hero_snap = {
+                "cid": oh["card_id"],
+                "name": oh["name"],
+                "hp": oh["health"] - oh["damage"],
+                "armor": oh["armor"],
+            }
+        elif not allow_without_opp_hero:
+            return
+        mh = entities.get(my_hero_eid) if my_hero_eid else None
+        if mh:
+            combat_replay_my_hero_snap = {
+                "cid": mh["card_id"],
+                "name": mh["name"],
+                "hp": mh["health"] - mh["damage"],
+                "armor": mh["armor"],
+            }
+        my_b, opp_b = snap_replay_boards()
+        combat_replay_steps.append({"kind": "start", "my": my_b, "opp": opp_b})
+        combat_replay_started = True
+
+    def settle_last_replay_attack():
+        if combat_replay_frozen or not combat_replay_active or not combat_replay_steps:
+            return
+        last = combat_replay_steps[-1]
+        if last["kind"] == "attack":
+            my_b, opp_b = snap_replay_boards()
+            last["myAfter"] = my_b
+            last["oppAfter"] = opp_b
+
+    def build_combat_replay_data(result, dmg):
+        nonlocal combat_replay_active, combat_replay_frozen
+        if not combat_replay_active and not combat_replay_steps:
+            return None
+        ensure_replay_start_snap(allow_without_opp_hero=True)
+        if combat_replay_steps and not combat_replay_frozen:
+            settle_last_replay_attack()
+        combat_replay_active = False
+        combat_replay_frozen = True
+        if not combat_replay_steps:
+            return None
+        for st in combat_replay_steps:
+            if st["kind"] == "attack":
+                b_my = {m["id"]: m for m in st["myBefore"]}
+                a_my = {m["id"]: m for m in st["myAfter"]}
+                b_op = {m["id"]: m for m in st["oppBefore"]}
+                a_op = {m["id"]: m for m in st["oppAfter"]}
+                died = []
+                summoned = []
+                for mid, m in b_my.items():
+                    if mid not in a_my:
+                        died.append({"id": mid, "cid": m["cid"], "name": m["name"], "side": "ME"})
+                for mid, m in b_op.items():
+                    if mid not in a_op:
+                        died.append({"id": mid, "cid": m["cid"], "name": m["name"], "side": "OPP"})
+                for mid, m in a_my.items():
+                    if mid not in b_my:
+                        summoned.append({"id": mid, "cid": m["cid"], "name": m["name"], "side": "ME"})
+                for mid, m in a_op.items():
+                    if mid not in b_op:
+                        summoned.append({"id": mid, "cid": m["cid"], "name": m["name"], "side": "OPP"})
+                st["died"] = died
+                st["summoned"] = summoned
+        return {
+            "result": result,
+            "dmg": dmg,
+            "myHero": combat_replay_my_hero_snap,
+            "oppHero": combat_replay_opp_hero_snap,
+            "steps": list(combat_replay_steps),
+        }
+
     def snapshot_combat_start():
         """戦闘開始時点の相手盤面・相手ヒーロー・相手ヒーローパワーをスナップショットする"""
         nonlocal combat_snap_done, opp_combat_hero_eid, combat_opp_board_snap, combat_opp_hero_snap, combat_opp_hero_powers_snap
@@ -1353,6 +1624,8 @@ def parse_power_log(log_path, start_offset=0, end_offset=None):
         else:
             combat_opp_hero_snap = None
         combat_snap_done = True
+        if combat_replay_active and opp_combat_hero_eid:
+            ensure_replay_start_snap(allow_without_opp_hero=False)
 
     def finalize_combat_result():
         """戦闘終了時に勝敗・ダメージ・自残りライフ・相手盤面をターンへ記録する"""
@@ -1393,6 +1666,35 @@ def parse_power_log(log_path, start_offset=0, end_offset=None):
             "opp_hero": opp_lb or combat_opp_hero_snap,
             "opp_hero_powers": list(combat_opp_hero_powers_snap),
             "opp_is_ghost": bool(combat_opp_hero_snap and combat_opp_hero_snap.get("is_ghost")),
+            "replay": build_combat_replay_data(result, combat_dmg),
+        }
+
+    def current_tavern_buff():
+        """現在の酒場バフ（全体・種族別・酒場呪文）のスナップショットを返す"""
+        all_atk = 0
+        all_hp = 0
+        tribes = {}
+        for se_eid in shop_buff_eids:
+            se = entities.get(se_eid)
+            if not se or se["controller"] != my_pid or se["zone"] != "PLAY":
+                continue
+            scid = se["card_id"]
+            a = se["script_num_1"]
+            h = se["script_num_2"]
+            if a == 0 and h == 0:
+                continue
+            if scid == "BG_ShopBuff":
+                all_atk += a
+                all_hp += h
+            else:
+                tk = SHOP_BUFF_TRIBE_BY_CARD_ID.get(scid)
+                if tk:
+                    pa, ph = tribes.get(tk, (0, 0))
+                    tribes[tk] = (pa + a, ph + h)
+        return {
+            "all": (all_atk, all_hp),
+            "tribes": {k: v for k, v in sorted(tribes.items()) if v != (0, 0)},
+            "spell": (tavern_spell_atk, tavern_spell_hp),
         }
 
     def create_roll(turn_data, carried_over):
@@ -1401,6 +1703,7 @@ def parse_power_log(log_path, start_offset=0, end_offset=None):
         if not turn_data["rolls"] and turn_data["gold_start"] is None:
             turn_data["gold_start"] = g
             turn_data["max_gold_start"] = mg
+        tb = current_tavern_buff()
         roll = {
             "roll_index": len(turn_data["rolls"]),
             "offered": [],
@@ -1410,6 +1713,12 @@ def parse_power_log(log_path, start_offset=0, end_offset=None):
             "max_gold_start": mg,
             "gold_end": g,
             "max_gold_end": mg,
+            "tavern_buff_start": tb,
+            "tavern_buff_end": {
+                "all": tb["all"],
+                "tribes": dict(tb["tribes"]),
+                "spell": tb["spell"],
+            },
         }
         turn_data["rolls"].append(roll)
         return roll
@@ -1431,6 +1740,15 @@ def parse_power_log(log_path, start_offset=0, end_offset=None):
         roll = turn_data["rolls"][-1]
         roll["gold_end"] = current_gold()
         roll["max_gold_end"] = current_max_gold()
+
+    def update_current_roll_tavern_buff():
+        """現在のロールの行動後酒場バフを更新する"""
+        if not current_game or not is_recruit_phase or current_turn <= 0 or in_reroll_block:
+            return
+        turn_data = current_game["turns"].get(current_turn)
+        if not turn_data or not turn_data["rolls"]:
+            return
+        turn_data["rolls"][-1]["tavern_buff_end"] = current_tavern_buff()
 
     def snapshot_end_of_turn():
         """ターン終了時点の自分のヒーローパワー・盤面ミニオン・手札・残り所持金・リーダーボードを記録する"""
@@ -1811,6 +2129,9 @@ def parse_power_log(log_path, start_offset=0, end_offset=None):
                 resources_used = 0
                 temp_resources = 0
                 in_reroll_block = False
+                shop_buff_eids = set()
+                tavern_spell_atk = 0
+                tavern_spell_hp = 0
                 active_tavern_eids = {}
                 frozen_from_prev_turn = []
                 need_new_roll = False
@@ -1829,6 +2150,16 @@ def parse_power_log(log_path, start_offset=0, end_offset=None):
                 combat_opp_hero_snap = None
                 combat_opp_hero_powers_snap = []
                 combat_my_hp_before = None
+                board_visual_state = 1
+                block_stack = []
+                combat_replay_active = False
+                combat_replay_frozen = False
+                combat_replay_started = False
+                combat_replay_steps = []
+                combat_replay_attack_stack = []
+                combat_replay_pending_dmg = None
+                combat_replay_my_hero_snap = None
+                combat_replay_opp_hero_snap = None
                 continue
 
             if not current_game or current_game["is_battlegrounds"] is False:
@@ -1850,28 +2181,171 @@ def parse_power_log(log_path, start_offset=0, end_offset=None):
             ):
                 current_game["has_bg_marker"] = True
 
-            # リロールボタン押下の検知（前ロールの行動後所持金をリロール費用控除前で確定させる）
-            if (
-                is_recruit_phase
-                and "BLOCK_START BlockType=PLAY" in line
-                and "cardId=TB_BaconShop_8p_Reroll_Button" in line
-            ):
-                update_current_roll_gold()
-                in_reroll_block = True
+            # 戦闘終了時の相手ヒーロー退場（盤面クリーンアップ開始）を検知してリプレイ盤面を確定
+            if line.startswith("HIDE_ENTITY"):
+                if combat_replay_active and not combat_replay_frozen:
+                    m_hide = re_hide_entity.search(line)
+                    if m_hide:
+                        heid = m_hide.group(1) or m_hide.group(2)
+                        if heid and opp_combat_hero_eid and heid == opp_combat_hero_eid:
+                            settle_last_replay_attack()
+                            combat_replay_frozen = True
+                active_entity_id = None
                 continue
 
-            # 戦闘中の攻撃ブロック検知（初回攻撃前の相手盤面スナップショット & ヒーロー攻撃による勝敗判定）
-            if (not is_recruit_phase) and current_turn > 0 and "BLOCK_START BlockType=ATTACK" in line:
-                if not combat_snap_done:
-                    snapshot_combat_start()
-                m_atk = re_attack_block.search(line)
-                if m_atk:
-                    atk_eid = m_atk.group(1)
-                    if my_hero_eid and atk_eid == my_hero_eid:
-                        combat_hero_attacker = "ME"
-                    elif opp_combat_hero_eid and atk_eid == opp_combat_hero_eid:
-                        combat_hero_attacker = "OPP"
+            # ブロック開始の検知（リロールボタン・戦闘中攻撃ブロック・リプレイ用ブロック階層追跡）
+            if line.startswith("BLOCK_START"):
+                if (
+                    is_recruit_phase
+                    and "BlockType=PLAY" in line
+                    and "cardId=TB_BaconShop_8p_Reroll_Button" in line
+                ):
+                    update_current_roll_gold()
+                    update_current_roll_tavern_buff()
+                    in_reroll_block = True
+                m_bs = re_block_start.search(line)
+                btype = m_bs.group(1) if m_bs else "OTHER"
+                beid = (m_bs.group(2) or m_bs.group(3)) if m_bs else None
+                block_stack.append(btype)
+                if (not is_recruit_phase) and current_turn > 0 and btype == "ATTACK":
+                    if not combat_snap_done:
+                        snapshot_combat_start()
+                    if beid and beid.isdigit():
+                        if my_hero_eid and beid == my_hero_eid:
+                            combat_hero_attacker = "ME"
+                        elif opp_combat_hero_eid and beid == opp_combat_hero_eid:
+                            combat_hero_attacker = "OPP"
+                    if combat_replay_active and not combat_replay_frozen:
+                        ensure_replay_start_snap(allow_without_opp_hero=True)
+                        settle_last_replay_attack()
+                        my_b, opp_b = snap_replay_boards()
+                        if len(combat_replay_steps) == 1 and combat_replay_steps[0]["kind"] == "start":
+                            if my_b != combat_replay_steps[0]["my"] or opp_b != combat_replay_steps[0]["opp"]:
+                                combat_replay_steps.append({"kind": "soc", "my": my_b, "opp": opp_b})
+                        combat_replay_attack_stack.append(
+                            {
+                                "block_depth": len(block_stack),
+                                "init_eid": beid,
+                                "attacker": None,
+                                "defender": None,
+                                "attacking_confirmed": None,
+                                "defending_confirmed": None,
+                                "my_before": my_b,
+                                "opp_before": opp_b,
+                                "damages": [],
+                                "shield_pops": [],
+                                "hero_predmg": 0,
+                            }
+                        )
+                active_entity_id = None
                 continue
+
+            if line == "BLOCK_END":
+                if block_stack:
+                    cur_depth = len(block_stack)
+                    btype = block_stack.pop()
+                    if combat_replay_active and not combat_replay_frozen:
+                        if combat_replay_attack_stack and combat_replay_attack_stack[-1]["block_depth"] == cur_depth:
+                            atk = combat_replay_attack_stack.pop()
+                            a_eid = atk["attacking_confirmed"] or atk["attacker"]
+                            d_eid = atk["defending_confirmed"] or atk["defender"]
+                            if a_eid and d_eid:
+                                ae = entities.get(a_eid)
+                                de = entities.get(d_eid)
+                                if ae and de and ae["card_type"] == "HERO" and de["card_type"] == "HERO":
+                                    side = "ME" if ae["controller"] == my_pid else "OPP"
+                                    dmg_val = atk["hero_predmg"] or sum(
+                                        x["dmg"] for x in atk["damages"] if x["eid"] == d_eid
+                                    )
+                                    combat_replay_steps.append(
+                                        {
+                                            "kind": "hero_attack",
+                                            "side": side,
+                                            "dmg": dmg_val,
+                                            "my": atk["my_before"],
+                                            "opp": atk["opp_before"],
+                                        }
+                                    )
+                                    combat_replay_frozen = True
+                                elif ae and de and ae["card_type"] == "MINION" and de["card_type"] == "MINION":
+                                    side = "ME" if ae["controller"] == my_pid else "OPP"
+                                    my_a, opp_a = snap_replay_boards()
+                                    dmg_map = {}
+                                    for d_ev in atk["damages"]:
+                                        dmg_map[d_ev["eid"]] = dmg_map.get(d_ev["eid"], 0) + d_ev["dmg"]
+                                    dmg_list = []
+                                    for teid, dv in dmg_map.items():
+                                        te = entities.get(teid)
+                                        if te and te["card_type"] == "MINION":
+                                            dmg_list.append(
+                                                {
+                                                    "id": teid,
+                                                    "dmg": dv,
+                                                    "side": "ME" if te["controller"] == my_pid else "OPP",
+                                                }
+                                            )
+                                    b_all = {m["id"]: m for m in (atk["my_before"] + atk["opp_before"])}
+                                    am = b_all.get(a_eid)
+                                    dm = b_all.get(d_eid)
+                                    combat_replay_steps.append(
+                                        {
+                                            "kind": "attack",
+                                            "side": side,
+                                            "attacker": a_eid,
+                                            "defender": d_eid,
+                                            "aCid": am["cid"] if am else ae["card_id"],
+                                            "dCid": dm["cid"] if dm else de["card_id"],
+                                            "aName": am["name"] if am else ae["name"],
+                                            "dName": dm["name"] if dm else de["name"],
+                                            "aStat": f"{am['atk']}/{am['hp']}" if am else "",
+                                            "dStat": f"{dm['atk']}/{dm['hp']}" if dm else "",
+                                            "damages": dmg_list,
+                                            "shields": list(dict.fromkeys(atk["shield_pops"])),
+                                            "myBefore": atk["my_before"],
+                                            "oppBefore": atk["opp_before"],
+                                            "myAfter": my_a,
+                                            "oppAfter": opp_a,
+                                        }
+                                    )
+                        elif (
+                            (btype == "DEATHS" or cur_depth == 1)
+                            and not combat_replay_attack_stack
+                            and opp_combat_hero_in_play()
+                            and board_visual_state == 2
+                        ):
+                            settle_last_replay_attack()
+                active_entity_id = None
+                continue
+
+            m_meta = re_meta_data.search(line)
+            if m_meta:
+                mtype, mdata, mcnt = m_meta.group(1), safe_int(m_meta.group(2), 0), safe_int(m_meta.group(3), 0)
+                combat_replay_pending_dmg = (
+                    {"dmg": mdata, "rem": mcnt}
+                    if (
+                        combat_replay_active
+                        and not combat_replay_frozen
+                        and combat_replay_attack_stack
+                        and mtype == "DAMAGE"
+                        and mdata > 0
+                    )
+                    else None
+                )
+                continue
+
+            if combat_replay_pending_dmg is not None:
+                m_mi = re_meta_info.search(line)
+                if m_mi:
+                    teid = m_mi.group(1) or m_mi.group(2)
+                    if teid and combat_replay_attack_stack:
+                        combat_replay_attack_stack[-1]["damages"].append(
+                            {"eid": teid, "dmg": combat_replay_pending_dmg["dmg"]}
+                        )
+                    combat_replay_pending_dmg["rem"] -= 1
+                    if combat_replay_pending_dmg["rem"] <= 0:
+                        combat_replay_pending_dmg = None
+                    continue
+                combat_replay_pending_dmg = None
 
             m_player = re_player.search(line)
             if m_player:
@@ -1930,6 +2404,29 @@ def parse_power_log(log_path, start_offset=0, end_offset=None):
                 if not eid and entity_name and entity_name.isdigit():
                     eid = entity_name
 
+                # 盤面ビジュアル状態（2=戦闘中 / 1=酒場復帰）
+                if entity_name == "GameEntity" and tag == "BOARD_VISUAL_STATE":
+                    new_bvs = safe_int(value, board_visual_state)
+                    if combat_replay_active and not combat_replay_frozen and board_visual_state == 2 and new_bvs == 1:
+                        combat_replay_frozen = True
+                    board_visual_state = new_bvs
+
+                # 戦闘リプレイ用の攻撃者・防御者・ヒーロー打点追跡
+                if combat_replay_active and not combat_replay_frozen and combat_replay_attack_stack:
+                    top_atk = combat_replay_attack_stack[-1]
+                    if entity_name == "GameEntity" and tag == "PROPOSED_ATTACKER" and value != "0":
+                        top_atk["attacker"] = value
+                    elif entity_name == "GameEntity" and tag == "PROPOSED_DEFENDER" and value != "0":
+                        top_atk["defender"] = value
+                    elif tag == "ATTACKING" and value == "1" and eid:
+                        top_atk["attacking_confirmed"] = eid
+                    elif tag == "DEFENDING" and value == "1" and eid:
+                        top_atk["defending_confirmed"] = eid
+                    elif tag == "PREDAMAGE" and eid:
+                        dv = safe_int(value, 0)
+                        if dv > 0 and eid in (my_hero_eid, opp_combat_hero_eid):
+                            top_atk["hero_predmg"] = dv
+
                 # 戦闘中のヒーロー攻撃ダメージ（PREDAMAGE）を正確に記録
                 if (not is_recruit_phase) and current_turn > 0 and tag == "PREDAMAGE":
                     dmg_val = safe_int(value, 0)
@@ -1958,6 +2455,8 @@ def parse_power_log(log_path, start_offset=0, end_offset=None):
                         snapshot_combat_start()
                         if not opp_combat_hero_eid and value == "MAIN_START":
                             combat_snap_done = False
+                    if value == "MAIN_ACTION" and combat_replay_active and not combat_replay_started:
+                        ensure_replay_start_snap(allow_without_opp_hero=True)
                     elif value == "MAIN_END":
                         if not combat_snap_done:
                             snapshot_combat_start()
@@ -1999,6 +2498,10 @@ def parse_power_log(log_path, start_offset=0, end_offset=None):
                             need_new_roll = False
                             in_reroll_block = False
                             temp_resources = 0
+                            combat_replay_active = False
+                            combat_replay_frozen = False
+                            combat_replay_attack_stack = []
+                            combat_replay_pending_dmg = None
                         else:
                             if is_recruit_phase and current_turn > 0:
                                 snapshot_end_of_turn()
@@ -2013,6 +2516,14 @@ def parse_power_log(log_path, start_offset=0, end_offset=None):
                             combat_opp_hero_powers_snap = []
                             mh = entities.get(my_hero_eid) if my_hero_eid else None
                             combat_my_hp_before = (mh["health"] - mh["damage"], mh["armor"]) if mh else None
+                            combat_replay_active = current_turn > 0
+                            combat_replay_frozen = False
+                            combat_replay_started = False
+                            combat_replay_steps = []
+                            combat_replay_attack_stack = []
+                            combat_replay_pending_dmg = None
+                            combat_replay_my_hero_snap = None
+                            combat_replay_opp_hero_snap = None
                     elif tag == "TURN" and is_recruit_phase:
                         turn_val = safe_int_or_none(value)
                         if turn_val is not None:
@@ -2064,6 +2575,12 @@ def parse_power_log(log_path, start_offset=0, end_offset=None):
                     elif tag == "TEMP_RESOURCES":
                         temp_resources = safe_int(value, temp_resources)
                         update_current_roll_gold()
+                    elif tag == "TAVERN_SPELL_ATTACK_INCREASE":
+                        tavern_spell_atk = safe_int(value, tavern_spell_atk)
+                        update_current_roll_tavern_buff()
+                    elif tag == "TAVERN_SPELL_HEALTH_INCREASE":
+                        tavern_spell_hp = safe_int(value, tavern_spell_hp)
+                        update_current_roll_tavern_buff()
                     continue
 
                 # 自分のヒーローエンティティの対戦相手ID・最終順位
@@ -2087,19 +2604,44 @@ def parse_power_log(log_path, start_offset=0, end_offset=None):
 
                 if eid:
                     ent = get_entity(eid)
+                    if combat_replay_active and not combat_replay_frozen:
+                        if opp_combat_hero_eid and eid == opp_combat_hero_eid and tag == "ZONE" and value != "PLAY":
+                            settle_last_replay_attack()
+                            combat_replay_frozen = True
+                        elif ent["card_id"] == "TB_BaconShopBob" and tag == "ZONE" and value == "PLAY":
+                            combat_replay_frozen = True
                     apply_entity_tag(ent, tag, value)
                     evaluate_entity(eid)
+                    if eid in shop_buff_eids and tag in (
+                        "TAG_SCRIPT_DATA_NUM_1",
+                        "TAG_SCRIPT_DATA_NUM_2",
+                        "ZONE",
+                        "CONTROLLER",
+                    ):
+                        update_current_roll_tavern_buff()
                 continue
 
             m_sub = re_sub_tag.match(line)
             if m_sub:
                 tag, value = m_sub.groups()
-                if in_my_player_block and tag == "NEXT_OPPONENT_PLAYER_ID":
-                    next_opp_pid = value
+                if in_my_player_block:
+                    if tag == "NEXT_OPPONENT_PLAYER_ID":
+                        next_opp_pid = value
+                    elif tag == "TAVERN_SPELL_ATTACK_INCREASE":
+                        tavern_spell_atk = safe_int(value, tavern_spell_atk)
+                    elif tag == "TAVERN_SPELL_HEALTH_INCREASE":
+                        tavern_spell_hp = safe_int(value, tavern_spell_hp)
                 elif active_entity_id:
                     ent = get_entity(active_entity_id)
                     apply_entity_tag(ent, tag, value)
                     evaluate_entity(active_entity_id)
+                    if active_entity_id in shop_buff_eids and tag in (
+                        "TAG_SCRIPT_DATA_NUM_1",
+                        "TAG_SCRIPT_DATA_NUM_2",
+                        "ZONE",
+                        "CONTROLLER",
+                    ):
+                        update_current_roll_tavern_buff()
 
     finalize_current_game()
 
@@ -2113,6 +2655,893 @@ def parse_power_log(log_path, start_offset=0, end_offset=None):
         )
     ]
     return bg_games
+
+
+COMBAT_REPLAY_CSS = r"""
+/* ===== Combat Replay Styles ===== */
+.replay-open-btn {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 4px 11px; border-radius: 999px;
+  border: 1px solid #d4a64a;
+  background: linear-gradient(135deg, #3b2d14, #594119);
+  color: #ffe39b; font-size: 0.78rem; font-weight: 700; cursor: pointer;
+  transition: transform 0.12s ease, box-shadow 0.15s ease, background 0.15s ease;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+.replay-open-btn:hover {
+  background: linear-gradient(135deg, #523d18, #785820);
+  box-shadow: 0 0 12px rgba(240, 192, 64, 0.45);
+  transform: translateY(-1px);
+}
+.replay-modal {
+  display: none; position: fixed; inset: 0; z-index: 2000;
+  background: rgba(8, 10, 16, 0.86); backdrop-filter: blur(5px);
+  padding: 14px; box-sizing: border-box; align-items: center; justify-content: center;
+}
+.replay-modal.open { display: flex; }
+.replay-dialog {
+  width: min(1320px, 98vw); height: min(900px, 95vh);
+  background: #171a23; border: 1px solid #3c4356; border-radius: 14px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.7);
+  display: flex; flex-direction: column; overflow: hidden; color: #f0f2f8;
+}
+.replay-topbar {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 10px 16px; background: #1f2431; border-bottom: 1px solid #32384a; flex-wrap: wrap;
+}
+.replay-title-group { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.replay-turn-nav { display: inline-flex; align-items: center; gap: 4px; }
+.replay-nav-btn, .replay-close-btn {
+  background: #2b3142; color: #e6ebf5; border: 1px solid #414a63;
+  border-radius: 6px; padding: 4px 10px; font-size: 0.8rem; cursor: pointer;
+}
+.replay-nav-btn:hover:not(:disabled), .replay-close-btn:hover { background: #3a4259; border-color: #667399; }
+.replay-nav-btn:disabled { opacity: 0.4; cursor: default; }
+.replay-close-btn { font-size: 1rem; padding: 3px 10px; font-weight: 700; }
+.replay-turn-label { font-size: 1rem; font-weight: 700; color: #ffd97d; min-width: 110px; text-align: center; }
+.replay-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 320px; }
+@media (max-width: 980px) { .replay-body { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) 210px; } }
+.replay-stage-col {
+  display: flex; flex-direction: column; min-width: 0; min-height: 0;
+  background: radial-gradient(ellipse at center, #262b3b 0%, #161922 78%); position: relative;
+}
+.replay-arena {
+  flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: space-between;
+  padding: 10px 14px; position: relative; overflow: hidden; user-select: none;
+}
+.replay-svg-layer { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 30; }
+.replay-hero-strip {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 6px 12px; border-radius: 10px; background: rgba(18, 21, 30, 0.72);
+  border: 1px solid #32384c; position: relative; z-index: 5;
+}
+.replay-hero-strip.hero-hit {
+  border-color: #ff5c5c; box-shadow: 0 0 18px rgba(255, 76, 76, 0.55); animation: replay-shake 0.42s ease;
+}
+.replay-hero-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.replay-hero-avatar {
+  width: 38px; height: 38px; border-radius: 50%; object-fit: cover; object-position: center 22%;
+  border: 2px solid #8a7342; background: #232836; flex-shrink: 0;
+}
+.replay-hero-meta { display: flex; flex-direction: column; min-width: 0; }
+.replay-hero-role { font-size: 0.68rem; color: #9ba5bd; letter-spacing: 0.04em; }
+.replay-hero-name { font-size: 0.9rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.replay-hero-hp { display: flex; align-items: center; gap: 6px; font-size: 0.92rem; font-weight: 700; }
+.replay-hero-dmg-burst {
+  display: inline-block; padding: 2px 9px; border-radius: 999px; background: #d93025; color: #fff;
+  font-size: 0.9rem; font-weight: 800; box-shadow: 0 0 12px rgba(255, 64, 64, 0.7); animation: replay-pop 0.35s ease;
+}
+.replay-board-row {
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  min-height: 184px; padding: 10px 4px; position: relative; z-index: 10; flex-wrap: nowrap;
+}
+.replay-board-empty {
+  color: #7d879f; font-size: 0.86rem; font-style: italic;
+  padding: 18px 24px; border: 1px dashed #373f54; border-radius: 10px;
+}
+.replay-center-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 6px 12px; background: rgba(16, 19, 27, 0.78);
+  border: 1px solid #353c50; border-radius: 10px; z-index: 15; min-height: 34px;
+}
+.replay-action-text { font-size: 0.85rem; font-weight: 600; color: #edf1fa; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.replay-phase-tools { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.replay-mini-btn {
+  background: #293044; color: #d8e1f5; border: 1px solid #444f6e;
+  border-radius: 6px; padding: 3px 8px; font-size: 0.73rem; cursor: pointer;
+}
+.replay-mini-btn:hover { background: #37415c; }
+.replay-mini-btn.active { background: #4d3c1b; border-color: #d4a64a; color: #ffe39b; }
+
+/* ===== Minion Cards & High-Visibility Keyword Effects ===== */
+.rcard {
+  width: 118px; flex: 0 1 118px; min-width: 86px;
+  background: #202431; border: 2px solid #41495f;
+  border-radius: 11px; padding: 5px 5px 6px; box-sizing: border-box; position: relative;
+  display: flex; flex-direction: column; align-items: center;
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease, border-color 0.2s ease, opacity 0.25s ease;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.45);
+}
+.rcard.golden {
+  border-color: #e4b44a;
+  background: linear-gradient(180deg, #382d16 0%, #221d14 100%);
+  box-shadow: 0 0 12px rgba(228, 180, 74, 0.38);
+}
+
+/* 挑発 (Taunt): Bold metallic silver shield frame + shield crest at top */
+.rcard.has-taunt {
+  border: 3px solid #cbd5e1;
+  border-radius: 14px 14px 18px 18px;
+  box-shadow: 0 0 0 2px #475569, 0 6px 14px rgba(0, 0, 0, 0.55);
+}
+.rcard.has-taunt.golden {
+  border-color: #f3d27a;
+  box-shadow: 0 0 0 2px #8a6a1f, 0 0 14px rgba(243, 210, 122, 0.45);
+}
+.rcard-taunt-crest {
+  position: absolute;
+  top: -11px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: linear-gradient(180deg, #e2e8f0 0%, #94a3b8 100%);
+  color: #111827;
+  border: 1.5px solid #334155;
+  border-radius: 999px;
+  padding: 1px 8px;
+  font-size: 0.65rem;
+  font-weight: 900;
+  line-height: 1.3;
+  white-space: nowrap;
+  z-index: 12;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.65);
+  letter-spacing: 0.02em;
+}
+
+/* 蘇り (Reborn): Iconic bright cyan-blue glow aura */
+.rcard.has-reborn {
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.85), 0 0 16px rgba(14, 165, 233, 0.65);
+}
+.rcard.has-taunt.has-reborn {
+  box-shadow: 0 0 0 2px #475569, 0 0 0 4px rgba(56, 189, 248, 0.85), 0 0 18px rgba(14, 165, 233, 0.7);
+}
+.rcard.has-reborn::before {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: inherit;
+  border: 2px dashed rgba(125, 211, 252, 0.82);
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* 聖なる盾 (Divine Shield): Golden luminous bubble over art + outer yellow halo */
+.rcard.has-ds::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
+  border-radius: 16px;
+  border: 2.5px solid rgba(255, 224, 90, 0.92);
+  box-shadow: 0 0 16px rgba(255, 212, 59, 0.58), inset 0 0 12px rgba(255, 224, 90, 0.25);
+  pointer-events: none;
+  z-index: 6;
+}
+.rcard.has-ds .rcard-art-wrap::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 32% 28%, rgba(255, 248, 196, 0.34) 0%, rgba(255, 208, 48, 0.14) 55%, rgba(255, 196, 0, 0.28) 100%);
+  box-shadow: inset 0 0 12px rgba(255, 224, 90, 0.65);
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* 隠れ身 (Stealth): Smoky dim art */
+.rcard.has-stealth .rcard-art {
+  filter: brightness(0.62) saturate(0.75);
+}
+
+/* Combat action highlights (override border/glow while active) */
+.rcard.is-attacker {
+  border-color: #4ec3ff !important;
+  box-shadow: 0 0 22px rgba(78, 195, 255, 0.9) !important;
+  z-index: 25;
+}
+.rcard.is-defender {
+  border-color: #ff5f5f !important;
+  box-shadow: 0 0 22px rgba(255, 95, 95, 0.9) !important;
+  z-index: 22;
+}
+.rcard.is-cleaved {
+  border-color: #ff9a42 !important;
+  box-shadow: 0 0 16px rgba(255, 154, 66, 0.78) !important;
+  z-index: 21;
+}
+.rcard.is-hit { animation: replay-shake 0.36s ease; }
+.rcard.is-dying { opacity: 0.45; filter: grayscale(0.55); }
+.rcard.is-summoned {
+  border-color: #5ee6a8 !important;
+  box-shadow: 0 0 18px rgba(94, 230, 168, 0.72) !important;
+  animation: replay-pop 0.35s ease;
+}
+.rcard.is-buffed {
+  box-shadow: 0 0 16px rgba(121, 232, 121, 0.62);
+}
+
+.rcard-art-wrap {
+  width: 100%;
+  height: 76px;
+  border-radius: 7px;
+  overflow: hidden;
+  background: #141720;
+  position: relative;
+}
+.rcard-art { width: 100%; height: 100%; object-fit: cover; object-position: center 22%; display: block; }
+.rcard-name {
+  margin-top: 4px; font-size: 0.69rem; font-weight: 600; line-height: 1.2; text-align: center;
+  color: #e8edf8; width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+/* Dedicated clear Japanese keyword badges row (always legible!) */
+.rcard-kw-bar {
+  width: 100%;
+  min-height: 18px;
+  margin-top: 3px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 3px;
+}
+.rkw-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 0.63rem;
+  font-weight: 800;
+  line-height: 1.25;
+  white-space: nowrap;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+}
+.rkw-taunt  { background: #cbd5e1; color: #0f172a; border: 1px solid #f8fafc; }
+.rkw-ds     { background: #facc15; color: #1a1c23; border: 1px solid #fef08a; }
+.rkw-reborn { background: #0ea5e9; color: #ffffff; border: 1px solid #7dd3fc; }
+.rkw-poison { background: #16a34a; color: #ffffff; border: 1px solid #86efac; }
+.rkw-venom  { background: #65a30d; color: #ffffff; border: 1px solid #bef264; }
+.rkw-wf     { background: #0d9488; color: #ffffff; border: 1px solid #5eead4; }
+.rkw-stealth{ background: #4f46e5; color: #ffffff; border: 1px solid #a5b4fc; }
+.rkw-new    { animation: replay-pop 0.4s ease; box-shadow: 0 0 10px rgba(255, 255, 255, 0.85); }
+
+.rcard-stats {
+  width: 100%; display: flex; justify-content: space-between; align-items: center;
+  margin-top: 4px; padding: 0 2px; box-sizing: border-box; font-weight: 800; font-size: 0.82rem;
+}
+.rcard-atk { background: #7c5612; border: 1px solid #d4a64a; color: #fff6d6; padding: 1px 6px; border-radius: 999px; min-width: 24px; text-align: center; }
+.rcard-hp { background: #7b1e24; border: 1px solid #e06169; color: #fff; padding: 1px 6px; border-radius: 999px; min-width: 24px; text-align: center; }
+.rcard-hp.damaged { background: #a51c1c; color: #ffd3d3; }
+.rcard-stat-up { box-shadow: 0 0 8px rgba(105, 240, 120, 0.85); border-color: #69f078 !important; color: #c8ffd0 !important; }
+.rcard-float {
+  position: absolute; top: 24%; left: 50%; transform: translate(-50%, -50%);
+  padding: 3px 9px; border-radius: 999px; font-size: 0.9rem; font-weight: 900;
+  white-space: nowrap; z-index: 40; pointer-events: none;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.65); animation: replay-float 0.55s ease forwards;
+}
+.rcard-float.dmg { background: #d92d20; color: #fff; border: 2px solid #ffb4ad; }
+.rcard-float.shield { background: #c89614; color: #fffbe6; border: 2px solid #fff0a8; top: 52%; font-size: 0.75rem; }
+.rcard-float.summon { background: #147a56; color: #e6fff5; border: 1px solid #76f2c4; top: 14%; font-size: 0.72rem; }
+.rcard-float.kwgain { background: #0284c7; color: #f0f9ff; border: 1.5px solid #bae6fd; top: 38%; font-size: 0.73rem; }
+.rcard-float.dead { background: #232630; color: #ffb8b8; border: 1px solid #ff6b6b; top: 62%; font-size: 0.75rem; }
+
+.replay-controls {
+  display: flex; align-items: center; gap: 10px; padding: 9px 14px;
+  background: #1b202c; border-top: 1px solid #31384a; flex-wrap: wrap;
+}
+.replay-btn-group { display: inline-flex; align-items: center; gap: 5px; }
+.replay-ctrl-btn {
+  background: #283044; color: #f0f3fa; border: 1px solid #424d69;
+  border-radius: 7px; padding: 5px 10px; font-size: 0.84rem; font-weight: 600; cursor: pointer;
+}
+.replay-ctrl-btn:hover:not(:disabled) { background: #36415c; border-color: #6b7ba6; }
+.replay-ctrl-btn:disabled { opacity: 0.4; cursor: default; }
+.replay-ctrl-btn.primary { background: linear-gradient(135deg, #2b6cb0, #3b82f6); border-color: #60a5fa; min-width: 82px; }
+.replay-ctrl-btn.primary:hover { background: linear-gradient(135deg, #357dc9, #4d91ff); }
+.replay-scrubber-wrap { flex: 1; min-width: 140px; display: flex; align-items: center; gap: 8px; }
+.replay-scrubber { flex: 1; accent-color: #f0c040; cursor: pointer; }
+.replay-step-counter { font-size: 0.78rem; color: #b7c2da; min-width: 72px; text-align: right; font-variant-numeric: tabular-nums; }
+.replay-speed-group { display: inline-flex; gap: 3px; }
+.replay-speed-btn { background: #232938; color: #aab5cc; border: 1px solid #394259; border-radius: 5px; padding: 4px 7px; font-size: 0.74rem; cursor: pointer; }
+.replay-speed-btn.active { background: #4e3d1a; color: #ffe39b; border-color: #d4a64a; font-weight: 700; }
+
+.replay-log-col { border-left: 1px solid #303749; background: #141720; display: flex; flex-direction: column; min-height: 0; }
+.replay-log-head {
+  padding: 9px 12px; font-size: 0.8rem; font-weight: 700; color: #c7d1e8;
+  background: #1b202c; border-bottom: 1px solid #2d3446; display: flex; justify-content: space-between; align-items: center;
+}
+.replay-log-list { flex: 1; overflow-y: auto; padding: 6px; display: flex; flex-direction: column; gap: 4px; }
+.rlog-item {
+  padding: 7px 9px; border-radius: 7px; border: 1px solid transparent; background: #1c202c;
+  cursor: pointer; font-size: 0.78rem; line-height: 1.35; color: #d6ddf0; transition: background 0.12s ease, border-color 0.12s ease;
+}
+.rlog-item:hover { background: #252b3b; }
+.rlog-item.active { background: #2b344c; border-color: #f0c040; box-shadow: inset 3px 0 0 #f0c040; }
+.rlog-main { display: flex; align-items: baseline; gap: 5px; flex-wrap: wrap; }
+.rlog-side { display: inline-block; padding: 1px 5px; border-radius: 4px; font-size: 0.68rem; font-weight: 700; }
+.rlog-side.me { background: #1e4268; color: #9cd2ff; }
+.rlog-side.opp { background: #5c2228; color: #ffb3ba; }
+.rlog-side.sys { background: #363c4f; color: #d8dff0; }
+.rlog-sub { margin-top: 3px; display: flex; flex-wrap: wrap; gap: 4px; font-size: 0.7rem; color: #9ba8c4; }
+.rlog-chip { padding: 1px 5px; border-radius: 4px; background: rgba(255, 255, 255, 0.06); }
+.rlog-chip.dead { color: #ff9c9c; }
+.rlog-chip.sum { color: #7ef2be; }
+.rlog-chip.sh { color: #ffe07d; }
+.rlog-chip.kw { color: #7dd3fc; }
+@keyframes replay-shake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-6px); } 45% { transform: translateX(6px); } 70% { transform: translateX(-4px); } }
+@keyframes replay-pop { 0% { transform: scale(0.75); opacity: 0.2; } 70% { transform: scale(1.06); opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
+@keyframes replay-float { 0% { transform: translate(-50%, -25%) scale(0.8); opacity: 0; } 30% { transform: translate(-50%, -55%) scale(1.08); opacity: 1; } 100% { transform: translate(-50%, -62%) scale(1); opacity: 1; } }
+"""
+
+COMBAT_REPLAY_JS = r"""
+(function() {
+  const dataEl = document.getElementById('combat-replays');
+  const i18nEl = document.getElementById('combat-replay-i18n');
+  if (!dataEl || !i18nEl) return;
+  let replays = {};
+  let tr = {};
+  try {
+    replays = JSON.parse(dataEl.textContent || '{}');
+    tr = JSON.parse(i18nEl.textContent || '{}');
+  } catch (e) {
+    console.error(e);
+    return;
+  }
+  const allKeys = Object.keys(replays);
+  if (!allKeys.length) return;
+
+  // Group turn keys by game for prev/next turn navigation within the same game
+  const turnsByGame = {};
+  allKeys.forEach(k => {
+    const r = replays[k];
+    const g = r.game;
+    if (!turnsByGame[g]) turnsByGame[g] = [];
+    turnsByGame[g].push({ key: k, turn: r.turn });
+  });
+  Object.keys(turnsByGame).forEach(g => {
+    turnsByGame[g].sort((a, b) => a.turn - b.turn);
+  });
+
+  const modal = document.getElementById('combat-replay-modal');
+  const elTurnLabel = document.getElementById('rp-turn-label');
+  const elResBadge = document.getElementById('rp-result-badge');
+  const elPrevTurn = document.getElementById('rp-prev-turn');
+  const elNextTurn = document.getElementById('rp-next-turn');
+  const elClose = document.getElementById('rp-close');
+  const elArena = document.getElementById('rp-arena');
+  const elSvg = document.getElementById('rp-svg');
+  const elOppHero = document.getElementById('rp-opp-hero');
+  const elMyHero = document.getElementById('rp-my-hero');
+  const elOppBoard = document.getElementById('rp-opp-board');
+  const elMyBoard = document.getElementById('rp-my-board');
+  const elActionText = document.getElementById('rp-action-text');
+  const elPhaseBefore = document.getElementById('rp-phase-before');
+  const elPhaseAfter = document.getElementById('rp-phase-after');
+  const elReplayStep = document.getElementById('rp-replay-step');
+  const elFirst = document.getElementById('rp-first');
+  const elPrev = document.getElementById('rp-prev');
+  const elPlay = document.getElementById('rp-play');
+  const elNext = document.getElementById('rp-next');
+  const elLast = document.getElementById('rp-last');
+  const elScrubber = document.getElementById('rp-scrubber');
+  const elCounter = document.getElementById('rp-counter');
+  const elLogList = document.getElementById('rp-log-list');
+  const elLogCount = document.getElementById('rp-log-count');
+  const speedBtns = Array.from(document.querySelectorAll('.replay-speed-btn'));
+
+  const KW_DEFS = [
+    { key: 't',  label: tr.kw_taunt || 'Taunt',     icon: '🛡', cls: 'rkw-taunt' },
+    { key: 'ds', label: tr.kw_ds || 'Divine Shield', icon: '✨', cls: 'rkw-ds' },
+    { key: 'rb', label: tr.kw_reborn || 'Reborn',    icon: '💠', cls: 'rkw-reborn' },
+    { key: 'p',  label: tr.kw_poison || 'Poisonous', icon: '☠', cls: 'rkw-poison' },
+    { key: 'vn', label: tr.kw_venom || 'Venomous',   icon: '🧪', cls: 'rkw-venom' },
+    { key: 'wf', label: tr.kw_wf || 'Windfury',      icon: '💨', cls: 'rkw-wf' },
+    { key: 'st', label: tr.kw_stealth || 'Stealth',  icon: '👁', cls: 'rkw-stealth' },
+  ];
+
+  let currentKey = null;
+  let currentStep = 0;
+  let playing = false;
+  let speed = 1;
+  let timers = [];
+
+  function fmt(tpl, vars) {
+    return String(tpl || '').replace(/\{(\w+)\}/g, (_, k) => (vars[k] != null ? vars[k] : ''));
+  }
+  function clearTimers() { timers.forEach(t => clearTimeout(t)); timers = []; }
+  function sched(fn, ms) { const id = setTimeout(fn, Math.max(40, ms / speed)); timers.push(id); return id; }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+  function artUrl(cid) {
+    const base = (typeof ART_BASE !== 'undefined') ? ART_BASE : 'https://art.hearthstonejson.com/v1/256x';
+    return cid ? base + '/' + encodeURIComponent(cid) + '.jpg' : '';
+  }
+
+  function renderHeroStrip(el, hero, roleLabel, dmgBurst) {
+    if (!hero) {
+      el.innerHTML = '<div class="replay-hero-left"><div class="replay-hero-meta"><span class="replay-hero-role">' + esc(roleLabel) + '</span><span class="replay-hero-name">' + esc(tr.unknown || 'Unknown') + '</span></div></div>';
+      el.classList.remove('hero-hit');
+      return;
+    }
+    const hp = hero.hp != null ? hero.hp : '?';
+    const armor = hero.armor || 0;
+    const armorHtml = armor > 0 ? '<span class="armor-num">+' + armor + '</span>' : '';
+    const burstHtml = dmgBurst ? '<span class="replay-hero-dmg-burst">-' + dmgBurst + '</span>' : '';
+    el.classList.toggle('hero-hit', !!dmgBurst);
+    el.innerHTML =
+      '<div class="replay-hero-left">' +
+        '<img class="replay-hero-avatar" src="' + artUrl(hero.cid) + '" alt="' + esc(hero.name) + '" onerror="this.style.visibility=\'hidden\'">' +
+        '<div class="replay-hero-meta">' +
+          '<span class="replay-hero-role">' + esc(roleLabel) + '</span>' +
+          '<span class="replay-hero-name">' + esc(hero.name) + '</span>' +
+        '</div>' +
+      '</div>' +
+      '<div class="replay-hero-hp">' + burstHtml + '<span class="life-hp">♥' + hp + '</span>' + armorHtml + '</div>';
+  }
+
+  function buildMinionEl(m, opts) {
+    opts = opts || {};
+    const div = document.createElement('div');
+    const cls = ['rcard'];
+    if (m.g) cls.push('golden');
+    if (m.t) cls.push('has-taunt');
+    if (m.ds) cls.push('has-ds');
+    if (m.rb) cls.push('has-reborn');
+    if (m.st) cls.push('has-stealth');
+    if (opts.attacker) cls.push('is-attacker');
+    if (opts.defender) cls.push('is-defender');
+    if (opts.cleaved) cls.push('is-cleaved');
+    if (opts.hit) cls.push('is-hit');
+    if (opts.dying) cls.push('is-dying');
+    if (opts.summoned) cls.push('is-summoned');
+    if (opts.buffed) cls.push('is-buffed');
+    div.className = cls.join(' ');
+    div.dataset.eid = m.id;
+
+    const gainedSet = new Set(opts.gainedKws || []);
+    const activeKwLabels = [];
+    const pillHtmls = [];
+    KW_DEFS.forEach(def => {
+      if (m[def.key]) {
+        activeKwLabels.push(def.label);
+        if (def.key !== 't') {
+          const newCls = gainedSet.has(def.key) ? ' rkw-new' : '';
+          pillHtmls.push('<span class="rkw-pill ' + def.cls + newCls + '">' + def.icon + ' ' + esc(def.label) + '</span>');
+        }
+      }
+    });
+    div.title = m.name + ' (' + m.atk + '/' + m.hp + ')' + (activeKwLabels.length ? ' [' + activeKwLabels.join(tr.tribe_sep || ', ') + ']' : '');
+
+    const tauntCrest = m.t ? '<div class="rcard-taunt-crest' + (gainedSet.has('t') ? ' rkw-new' : '') + '">🛡 ' + esc(tr.kw_taunt || 'Taunt') + '</div>' : '';
+    const atkCls = 'rcard-atk' + (opts.atkUp ? ' rcard-stat-up' : '');
+    const hpCls = 'rcard-hp' + (m.hp < m.maxHp ? ' damaged' : '') + (opts.hpUp ? ' rcard-stat-up' : '');
+
+    let floats = '';
+    if (opts.dmgFloat) floats += '<div class="rcard-float dmg">-' + opts.dmgFloat + '</div>';
+    if (opts.shieldFloat) floats += '<div class="rcard-float shield">' + esc(tr.shield_pop) + '</div>';
+    if (opts.dying) floats += '<div class="rcard-float dead">' + esc(tr.dead) + '</div>';
+    if (opts.summoned) floats += '<div class="rcard-float summon">' + esc(tr.summon) + '</div>';
+    if (opts.gainedKws && opts.gainedKws.length) {
+      const gainedNames = opts.gainedKws.map(k => {
+        const d = KW_DEFS.find(x => x.key === k);
+        return d ? '+' + d.label : '';
+      }).filter(Boolean).join(' ');
+      if (gainedNames) floats += '<div class="rcard-float kwgain">' + esc(gainedNames) + '</div>';
+    }
+
+    div.innerHTML =
+      tauntCrest +
+      '<div class="rcard-art-wrap">' +
+        '<img class="rcard-art" src="' + artUrl(m.cid) + '" alt="' + esc(m.name) + '" onerror="this.style.opacity=0.2">' +
+      '</div>' +
+      '<div class="rcard-name">' + esc(m.name) + '</div>' +
+      '<div class="rcard-kw-bar">' + pillHtmls.join('') + '</div>' +
+      '<div class="rcard-stats"><span class="' + atkCls + '">' + m.atk + '</span><span class="' + hpCls + '">' + m.hp + '</span></div>' +
+      floats;
+    return div;
+  }
+
+  function renderBoard(el, minions, optsById) {
+    el.innerHTML = '';
+    if (!minions || !minions.length) {
+      el.innerHTML = '<div class="replay-board-empty">' + esc(tr.empty_board) + '</div>';
+      return;
+    }
+    minions.forEach(m => el.appendChild(buildMinionEl(m, (optsById && optsById[m.id]) || {})));
+  }
+
+  function clearArrow() { elSvg.innerHTML = ''; }
+
+  function drawAttackArrow(attackerId, defenderId, side) {
+    clearArrow();
+    const aEl = elArena.querySelector('.rcard[data-eid="' + attackerId + '"]');
+    const dEl = elArena.querySelector('.rcard[data-eid="' + defenderId + '"]');
+    if (!aEl || !dEl) return null;
+    const ar = elArena.getBoundingClientRect();
+    const r1 = aEl.getBoundingClientRect();
+    const r2 = dEl.getBoundingClientRect();
+    const x1 = r1.left + r1.width / 2 - ar.left;
+    const y1 = r1.top + r1.height / 2 - ar.top;
+    const x2 = r2.left + r2.width / 2 - ar.left;
+    const y2 = r2.top + r2.height / 2 - ar.top;
+    const color = side === 'ME' ? '#4ec3ff' : '#ff6b6b';
+
+    elSvg.innerHTML =
+      '<defs><marker id="rp-arrowhead" markerWidth="10" markerHeight="7" refX="8" refY="3.5" orient="auto">' +
+      '<polygon points="0 0, 10 3.5, 0 7" fill="' + color + '" /></marker></defs>' +
+      '<line x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 + '" ' +
+      'stroke="' + color + '" stroke-width="4" stroke-linecap="round" stroke-dasharray="8 5" ' +
+      'marker-end="url(#rp-arrowhead)" opacity="0.92" />';
+    return { aEl, dEl, dx: (x2 - x1) * 0.58, dy: (y2 - y1) * 0.58 };
+  }
+
+  function stepLabelHtml(step, atkNum) {
+    if (step.kind === 'start') {
+      return '<span class="rlog-side sys">' + esc(tr.tag_start) + '</span> ' +
+        esc(fmt(tr.msg_start, { my: step.my.length, opp: step.opp.length }));
+    }
+    if (step.kind === 'soc') {
+      return '<span class="rlog-side sys">' + esc(tr.tag_soc) + '</span> ' + esc(tr.msg_soc);
+    }
+    if (step.kind === 'hero_attack') {
+      if (step.side === 'ME') {
+        return '<span class="rlog-side me">' + esc(tr.tag_end) + '</span> ' +
+          esc(fmt(tr.msg_win, { dmg: step.dmg }));
+      }
+      return '<span class="rlog-side opp">' + esc(tr.tag_end) + '</span> ' +
+        esc(fmt(tr.msg_loss, { dmg: step.dmg }));
+    }
+    const sideCls = step.side === 'ME' ? 'me' : 'opp';
+    const sideTxt = step.side === 'ME' ? tr.tag_me : tr.tag_opp;
+    return '<span class="rlog-side ' + sideCls + '">#' + atkNum + ' ' + esc(sideTxt) + '</span> ' +
+      '<strong>' + esc(step.aName) + '</strong> (' + esc(step.aStat) + ') → ' +
+      '<strong>' + esc(step.dName) + '</strong> (' + esc(step.dStat) + ')';
+  }
+
+  function findKwGrants(prevList, nextList) {
+    const prevMap = {};
+    (prevList || []).forEach(m => { prevMap[m.id] = m; });
+    const grants = [];
+    (nextList || []).forEach(m => {
+      const p = prevMap[m.id];
+      if (!p) return;
+      KW_DEFS.forEach(def => {
+        if (m[def.key] && !p[def.key]) {
+          grants.push(def.icon + '+' + def.label + ': ' + m.name);
+        }
+      });
+    });
+    return grants;
+  }
+
+  function buildLogList(combat) {
+    elLogList.innerHTML = '';
+    let atkNum = 0;
+    const sep = tr.tribe_sep || ', ';
+    combat.steps.forEach((step, idx) => {
+      if (step.kind === 'attack') atkNum++;
+      const item = document.createElement('div');
+      item.className = 'rlog-item';
+      item.dataset.stepIdx = idx;
+      let subHtml = '';
+      if (step.kind === 'attack') {
+        const chips = [];
+        const dmgList = step.damages || [];
+        if (dmgList.length > 2) chips.push('<span class="rlog-chip">' + esc(fmt(tr.multi_hit, { n: dmgList.length })) + '</span>');
+        if (step.shields && step.shields.length) chips.push('<span class="rlog-chip sh">' + esc(fmt(tr.shield_pop_log, { n: step.shields.length })) + '</span>');
+        if (step.died && step.died.length) chips.push('<span class="rlog-chip dead">💀 ' + step.died.map(d => esc(d.name)).join(sep) + '</span>');
+        if (step.summoned && step.summoned.length) chips.push('<span class="rlog-chip sum">' + esc(fmt(tr.summon_log, { names: step.summoned.map(s => s.name).join(sep) })) + '</span>');
+        const kwGrants = findKwGrants(step.myBefore, step.myAfter).concat(findKwGrants(step.oppBefore, step.oppAfter));
+        if (kwGrants.length) chips.push('<span class="rlog-chip kw">' + kwGrants.map(esc).join(' / ') + '</span>');
+        if (chips.length) subHtml = '<div class="rlog-sub">' + chips.join('') + '</div>';
+      }
+      item.innerHTML = '<div class="rlog-main">' + stepLabelHtml(step, atkNum) + '</div>' + subHtml;
+      item.addEventListener('click', () => { stopPlay(); goToStep(idx, true); });
+      elLogList.appendChild(item);
+    });
+    elLogCount.textContent = fmt(tr.steps_count, { n: combat.steps.length });
+  }
+
+  function diffOpts(prevList, nextList) {
+    const prevMap = {};
+    (prevList || []).forEach(m => { prevMap[m.id] = m; });
+    const opts = {};
+    (nextList || []).forEach(m => {
+      const p = prevMap[m.id];
+      if (!p) {
+        opts[m.id] = { summoned: true };
+      } else {
+        const gainedKws = KW_DEFS.filter(d => m[d.key] && !p[d.key]).map(d => d.key);
+        const atkUp = m.atk > p.atk;
+        const hpUp = m.hp > p.hp;
+        if (atkUp || hpUp || gainedKws.length) {
+          opts[m.id] = { buffed: atkUp || hpUp, atkUp: atkUp, hpUp: hpUp, gainedKws: gainedKws };
+        }
+      }
+    });
+    return opts;
+  }
+
+  function renderAttackPhase(step, phase) {
+    clearArrow();
+    elPhaseBefore.classList.toggle('active', phase === 'before');
+    elPhaseAfter.classList.toggle('active', phase === 'after');
+    if (phase === 'before') {
+      const dmgMap = {};
+      (step.damages || []).forEach(d => { dmgMap[d.id] = d.dmg; });
+      const shieldSet = new Set(step.shields || []);
+      const diedSet = new Set((step.died || []).map(d => d.id));
+      const opts = {};
+      step.myBefore.concat(step.oppBefore).forEach(m => {
+        const isA = m.id === step.attacker;
+        const isD = m.id === step.defender;
+        const dmg = dmgMap[m.id] || 0;
+        opts[m.id] = {
+          attacker: isA, defender: isD, cleaved: dmg > 0 && !isA && !isD,
+          hit: dmg > 0 || shieldSet.has(m.id), dmgFloat: dmg > 0 ? dmg : 0,
+          shieldFloat: shieldSet.has(m.id), dying: diedSet.has(m.id),
+        };
+      });
+      renderBoard(elOppBoard, step.oppBefore, opts);
+      renderBoard(elMyBoard, step.myBefore, opts);
+      requestAnimationFrame(() => drawAttackArrow(step.attacker, step.defender, step.side));
+    } else {
+      renderBoard(elOppBoard, step.oppAfter, diffOpts(step.oppBefore, step.oppAfter));
+      renderBoard(elMyBoard, step.myAfter, diffOpts(step.myBefore, step.myAfter));
+    }
+  }
+
+  function goToStep(idx, animate) {
+    clearTimers();
+    const combat = replays[currentKey];
+    if (!combat || !combat.steps.length) return;
+    currentStep = Math.max(0, Math.min(combat.steps.length - 1, idx));
+    const step = combat.steps[currentStep];
+
+    elScrubber.value = currentStep;
+    elCounter.textContent = (currentStep + 1) + ' / ' + combat.steps.length;
+    elFirst.disabled = currentStep === 0;
+    elPrev.disabled = currentStep === 0;
+    elNext.disabled = currentStep === combat.steps.length - 1;
+    elLast.disabled = currentStep === combat.steps.length - 1;
+
+    Array.from(elLogList.children).forEach((el, i) => {
+      el.classList.toggle('active', i === currentStep);
+      if (i === currentStep) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    });
+
+    let atkNum = 0;
+    for (let i = 0; i <= currentStep; i++) if (combat.steps[i].kind === 'attack') atkNum++;
+    elActionText.innerHTML = stepLabelHtml(step, atkNum);
+
+    const isAtk = step.kind === 'attack';
+    elPhaseBefore.style.display = isAtk ? '' : 'none';
+    elPhaseAfter.style.display = isAtk ? '' : 'none';
+    elReplayStep.style.display = isAtk ? '' : 'none';
+
+    const oppBurst = (step.kind === 'hero_attack' && step.side === 'ME') ? step.dmg : 0;
+    const myBurst = (step.kind === 'hero_attack' && step.side === 'OPP') ? step.dmg : 0;
+    renderHeroStrip(elOppHero, combat.oppHero, tr.opp_hero, oppBurst);
+    renderHeroStrip(elMyHero, combat.myHero, tr.my_hero, myBurst);
+    clearArrow();
+
+    if (step.kind === 'start') {
+      renderBoard(elOppBoard, step.opp, {});
+      renderBoard(elMyBoard, step.my, {});
+      if (playing) sched(advanceAuto, 750);
+      return;
+    }
+    if (step.kind === 'soc') {
+      const prev = combat.steps[currentStep - 1] || { my: [], opp: [] };
+      renderBoard(elOppBoard, step.opp, diffOpts(prev.opp, step.opp));
+      renderBoard(elMyBoard, step.my, diffOpts(prev.my, step.my));
+      if (playing) sched(advanceAuto, 1100);
+      return;
+    }
+    if (step.kind === 'hero_attack') {
+      renderBoard(elOppBoard, step.opp, {});
+      renderBoard(elMyBoard, step.my, {});
+      if (playing) stopPlay();
+      return;
+    }
+
+    if (animate) {
+      const preOpts = {};
+      preOpts[step.attacker] = { attacker: true };
+      preOpts[step.defender] = { defender: true };
+      renderBoard(elOppBoard, step.oppBefore, preOpts);
+      renderBoard(elMyBoard, step.myBefore, preOpts);
+      elPhaseBefore.classList.add('active');
+      elPhaseAfter.classList.remove('active');
+      requestAnimationFrame(() => {
+        const info = drawAttackArrow(step.attacker, step.defender, step.side);
+        if (info && info.aEl) {
+          info.aEl.style.transform = 'translate(' + info.dx.toFixed(1) + 'px,' + info.dy.toFixed(1) + 'px) scale(1.08)';
+        }
+        sched(() => {
+          renderAttackPhase(step, 'before');
+          sched(() => {
+            renderAttackPhase(step, 'after');
+            if (playing) sched(advanceAuto, 820);
+          }, 680);
+        }, 280);
+      });
+    } else {
+      renderAttackPhase(step, 'after');
+    }
+  }
+
+  function advanceAuto() {
+    const combat = replays[currentKey];
+    if (!playing || !combat) return;
+    if (currentStep < combat.steps.length - 1) goToStep(currentStep + 1, true);
+    else stopPlay();
+  }
+  function startPlay() {
+    const combat = replays[currentKey];
+    if (!combat) return;
+    if (currentStep >= combat.steps.length - 1) currentStep = 0;
+    playing = true;
+    elPlay.textContent = tr.pause;
+    goToStep(currentStep, true);
+  }
+  function stopPlay() { playing = false; clearTimers(); elPlay.textContent = tr.play; }
+
+  function openReplay(key) {
+    const combat = replays[key];
+    if (!combat) return;
+    stopPlay();
+    currentKey = key;
+    const list = turnsByGame[combat.game] || [];
+    const tIdx = list.findIndex(x => x.key === key);
+    elPrevTurn.disabled = tIdx <= 0;
+    elNextTurn.disabled = tIdx < 0 || tIdx >= list.length - 1;
+    elTurnLabel.textContent = tr.is_single_game
+      ? fmt(tr.turn_label, { turn: combat.turn })
+      : fmt(tr.game_turn_label, { game: combat.game, turn: combat.turn });
+
+    if (combat.result === 'WIN') {
+      elResBadge.innerHTML = '<span class="combat-res-badge combat-res-win">' + esc(fmt(tr.combat_win, { dmg: combat.dmg })) + '</span>';
+    } else if (combat.result === 'LOSS') {
+      elResBadge.innerHTML = '<span class="combat-res-badge combat-res-loss">' + esc(fmt(tr.combat_loss, { dmg: combat.dmg })) + '</span>';
+    } else {
+      elResBadge.innerHTML = '<span class="combat-res-badge combat-res-tie">' + esc(tr.combat_tie) + '</span>';
+    }
+
+    elScrubber.max = Math.max(0, combat.steps.length - 1);
+    buildLogList(combat);
+    modal.classList.add('open');
+    document.body.style.overflow = 'hidden';
+    goToStep(0, false);
+  }
+  function closeReplay() { stopPlay(); modal.classList.remove('open'); document.body.style.overflow = ''; }
+
+  document.querySelectorAll('.replay-open-btn').forEach(btn => {
+    btn.addEventListener('click', () => openReplay(btn.dataset.replayKey));
+  });
+  elClose.addEventListener('click', closeReplay);
+  modal.addEventListener('click', e => { if (e.target === modal) closeReplay(); });
+  elPrevTurn.addEventListener('click', () => {
+    const c = replays[currentKey];
+    if (!c) return;
+    const list = turnsByGame[c.game] || [];
+    const i = list.findIndex(x => x.key === currentKey);
+    if (i > 0) openReplay(list[i - 1].key);
+  });
+  elNextTurn.addEventListener('click', () => {
+    const c = replays[currentKey];
+    if (!c) return;
+    const list = turnsByGame[c.game] || [];
+    const i = list.findIndex(x => x.key === currentKey);
+    if (i >= 0 && i < list.length - 1) openReplay(list[i + 1].key);
+  });
+  elFirst.addEventListener('click', () => { stopPlay(); goToStep(0, false); });
+  elPrev.addEventListener('click', () => { stopPlay(); goToStep(currentStep - 1, false); });
+  elNext.addEventListener('click', () => { stopPlay(); goToStep(currentStep + 1, true); });
+  elLast.addEventListener('click', () => { stopPlay(); const c = replays[currentKey]; if (c) goToStep(c.steps.length - 1, false); });
+  elPlay.addEventListener('click', () => { if (playing) stopPlay(); else startPlay(); });
+  elScrubber.addEventListener('input', () => { stopPlay(); goToStep(Number(elScrubber.value), false); });
+  elPhaseBefore.addEventListener('click', () => { stopPlay(); const s = replays[currentKey] && replays[currentKey].steps[currentStep]; if (s && s.kind === 'attack') renderAttackPhase(s, 'before'); });
+  elPhaseAfter.addEventListener('click', () => { stopPlay(); const s = replays[currentKey] && replays[currentKey].steps[currentStep]; if (s && s.kind === 'attack') renderAttackPhase(s, 'after'); });
+  elReplayStep.addEventListener('click', () => { stopPlay(); goToStep(currentStep, true); });
+  speedBtns.forEach(btn => btn.addEventListener('click', () => {
+    speed = Number(btn.dataset.speed) || 1;
+    speedBtns.forEach(b => b.classList.toggle('active', b === btn));
+  }));
+  document.addEventListener('keydown', e => {
+    if (!modal.classList.contains('open')) return;
+    const cardModal = document.getElementById('card-modal');
+    if (cardModal && cardModal.classList.contains('open')) return;
+    if (e.key === 'Escape') { closeReplay(); e.preventDefault(); }
+    else if (e.key === ' ') { if (playing) stopPlay(); else startPlay(); e.preventDefault(); }
+    else if (e.key === 'ArrowRight') { stopPlay(); goToStep(currentStep + 1, true); e.preventDefault(); }
+    else if (e.key === 'ArrowLeft') { stopPlay(); goToStep(currentStep - 1, false); e.preventDefault(); }
+    else if (e.key === 'r' || e.key === 'R') { stopPlay(); goToStep(currentStep, true); e.preventDefault(); }
+  });
+})();
+"""
+
+
+def localize_combat_replay(replay, game_idx, turn_num, by_card_id, fallback_unknown):
+    """戦闘リプレイデータのカード名・ヒーロー名を出力言語のカタログ名へローカライズして返す"""
+    if not replay or not replay.get("steps"):
+        return None
+
+    def res_name(cid, fallback):
+        if cid:
+            entry = lookup_card_entry(cid, by_card_id)
+            if entry and entry.get("name"):
+                return entry["name"]
+        return fallback or cid or fallback_unknown
+
+    def loc_hero(h):
+        if not h:
+            return None
+        return {
+            "cid": h.get("cid", ""),
+            "name": res_name(h.get("cid", ""), h.get("name", "")),
+            "hp": h.get("hp"),
+            "armor": h.get("armor", 0),
+        }
+
+    def loc_minion(m):
+        out = dict(m)
+        out["name"] = res_name(m.get("cid", ""), m.get("name", ""))
+        return out
+
+    def loc_ref(r):
+        out = dict(r)
+        out["name"] = res_name(r.get("cid", ""), r.get("name", ""))
+        out.pop("cid", None)
+        return out
+
+    steps = []
+    for st in replay["steps"]:
+        kind = st.get("kind")
+        if kind in ("start", "soc", "hero_attack"):
+            ns = dict(st)
+            ns["my"] = [loc_minion(m) for m in st.get("my", [])]
+            ns["opp"] = [loc_minion(m) for m in st.get("opp", [])]
+            steps.append(ns)
+        elif kind == "attack":
+            ns = {
+                "kind": "attack",
+                "side": st.get("side"),
+                "attacker": st.get("attacker"),
+                "defender": st.get("defender"),
+                "aName": res_name(st.get("aCid", ""), st.get("aName", "")),
+                "dName": res_name(st.get("dCid", ""), st.get("dName", "")),
+                "aStat": st.get("aStat", ""),
+                "dStat": st.get("dStat", ""),
+                "damages": st.get("damages", []),
+                "shields": st.get("shields", []),
+                "myBefore": [loc_minion(m) for m in st.get("myBefore", [])],
+                "oppBefore": [loc_minion(m) for m in st.get("oppBefore", [])],
+                "myAfter": [loc_minion(m) for m in st.get("myAfter", [])],
+                "oppAfter": [loc_minion(m) for m in st.get("oppAfter", [])],
+                "died": [loc_ref(d) for d in st.get("died", [])],
+                "summoned": [loc_ref(s) for s in st.get("summoned", [])],
+            }
+            steps.append(ns)
+
+    return {
+        "game": game_idx,
+        "turn": turn_num,
+        "result": replay.get("result", "TIE"),
+        "dmg": replay.get("dmg", 0),
+        "myHero": loc_hero(replay.get("myHero")),
+        "oppHero": loc_hero(replay.get("oppHero")),
+        "steps": steps,
+    }
 
 
 def generate_html(games, output_path, card_catalog=None, game_numbers=None, lang="ja"):
@@ -2132,6 +3561,7 @@ def generate_html(games, output_path, card_catalog=None, game_numbers=None, lang
     bgs_base = f"https://art.hearthstonejson.com/v1/bgs/latest/{hs_locale}/256x"
     render_base = f"https://art.hearthstonejson.com/v1/render/latest/{hs_locale}/256x"
     used_card_ids = set()
+    combat_replays_map = {}
 
     def resolve_card_entry(card_id):
         return lookup_card_entry(card_id, by_card_id)
@@ -2210,6 +3640,74 @@ def generate_html(games, output_path, card_catalog=None, game_numbers=None, lang
             f"</span>"
             f"{cost_html}"
         )
+
+    race_labels = CARD_RACE_LABELS_BY_LANG[lang]
+
+    def format_buff_delta(atk, hp):
+        a_sign = "+" if atk >= 0 else ""
+        h_sign = "+" if hp >= 0 else ""
+        return f"{a_sign}{atk}/{h_sign}{hp}"
+
+    def render_tavern_buffs(buff_start, buff_end):
+        """ロール時点の酒場バフ（全体・種族別・酒場呪文）をバッジ描画する"""
+        bs = buff_start or {}
+        be = buff_end or bs
+        pills = []
+
+        def make_pill(label_text, s_val, e_val, title_text, extra_cls=""):
+            s_t = (int(s_val[0]), int(s_val[1]))
+            e_t = (int(e_val[0]), int(e_val[1]))
+            if s_t == (0, 0) and e_t == (0, 0):
+                return
+            changed = s_t != e_t
+            cls = "tavern-buff-pill"
+            if extra_cls:
+                cls += f" {extra_cls}"
+            if changed:
+                cls += " buff-up"
+                val_html = (
+                    f"<span class='tavern-buff-val'>{html.escape(format_buff_delta(*s_t))}</span>"
+                    f"<span class='gold-arrow'>→</span>"
+                    f"<span class='tavern-buff-val'>{html.escape(format_buff_delta(*e_t))}</span>"
+                )
+            else:
+                val_html = f"<span class='tavern-buff-val'>{html.escape(format_buff_delta(*s_t))}</span>"
+            pills.append(
+                f"<span class='{cls}' title='{html.escape(title_text)}'>"
+                f"<span class='tavern-buff-label'>{html.escape(label_text)}</span>"
+                f"{val_html}"
+                f"</span>"
+            )
+
+        make_pill(
+            tr["tavern_buff_label"],
+            bs.get("all", (0, 0)),
+            be.get("all", bs.get("all", (0, 0))),
+            tr["tavern_buff_title"],
+        )
+
+        s_tribes = bs.get("tribes") or {}
+        e_tribes = be.get("tribes") if "tribes" in be else s_tribes
+        for tk in sorted(set(s_tribes.keys()) | set(e_tribes.keys())):
+            t_name = race_labels.get(tk, tk)
+            make_pill(
+                tr["tavern_buff_tribe_label"].format(tribe=t_name),
+                s_tribes.get(tk, (0, 0)),
+                e_tribes.get(tk, (0, 0)),
+                tr["tavern_buff_title"],
+            )
+
+        make_pill(
+            tr["tavern_spell_buff_label"],
+            bs.get("spell", (0, 0)),
+            be.get("spell", bs.get("spell", (0, 0))),
+            tr["tavern_spell_buff_title"],
+            extra_cls="buff-spell",
+        )
+
+        if not pills:
+            return ""
+        return f"<span class='roll-buff-bar'>{''.join(pills)}</span>"
 
     def render_dark_gift_box(dg_ids):
         """ミニオンに付与された「悪夢の恵み」効果名と説明を描画する"""
@@ -2412,6 +3910,16 @@ def generate_html(games, output_path, card_catalog=None, game_numbers=None, lang
         "  .coin-icon { width: 16px; height: 16px; display: block; flex-shrink: 0; }",
         "  .gold-num { color: #ffd75e; font-weight: bold; font-size: 0.9em; font-variant-numeric: tabular-nums; }",
         "  .gold-arrow { color: #7e889b; font-weight: bold; }",
+        "  .roll-title-group { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }",
+        "  .roll-buff-bar { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; font-weight: normal; font-size: 0.85em; }",
+        "  .tavern-buff-pill { display: inline-flex; align-items: center; gap: 5px; background: #182b22; border: 1px solid #3c8c5e; border-radius: 999px; padding: 2px 9px; }",
+        "  .tavern-buff-pill.buff-up { border-color: #54c47f; background: #1c3629; box-shadow: 0 0 6px rgba(84, 196, 127, 0.25); }",
+        "  .tavern-buff-pill.buff-spell { background: #1c2236; border-color: #5b78c7; }",
+        "  .tavern-buff-pill.buff-spell.buff-up { border-color: #7ca0f5; background: #212a44; box-shadow: 0 0 6px rgba(124, 160, 245, 0.25); }",
+        "  .tavern-buff-label { color: #9ed9b6; font-size: 0.85em; }",
+        "  .tavern-buff-pill.buff-spell .tavern-buff-label { color: #b2c7f5; }",
+        "  .tavern-buff-val { color: #6ef5a3; font-weight: bold; font-size: 0.9em; font-variant-numeric: tabular-nums; }",
+        "  .tavern-buff-pill.buff-spell .tavern-buff-val { color: #92c0ff; }",
         "  .roll-content { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; }",
         "  .sub-group { display: flex; flex-direction: column; }",
         "  .sub-label { font-size: 0.8em; color: #9aa3b2; margin-bottom: 4px; }",
@@ -2535,6 +4043,7 @@ def generate_html(games, output_path, card_catalog=None, game_numbers=None, lang
         "  .lb-hero-img { width: 28px; height: 28px; border-radius: 5px; object-fit: cover; display: block; }",
         "  .lb-tag-me { background: #594a14; border: 1px solid #ffd100; color: #ffe573; font-size: 0.78em; padding: 0 5px; border-radius: 4px; font-weight: bold; }",
         "  .lb-tag-opp { background: #521e27; border: 1px solid #e05263; color: #ffb3bc; font-size: 0.78em; padding: 0 5px; border-radius: 4px; font-weight: bold; }",
+        COMBAT_REPLAY_CSS,
         "</style>",
         "<script>",
         f"const BGS_BASE = 'https://art.hearthstonejson.com/v1/bgs/latest/{hs_locale}/256x';",
@@ -3014,10 +4523,13 @@ def generate_html(games, output_path, card_catalog=None, game_numbers=None, lang
                         + render_coins(roll["gold_end"], roll["max_gold_end"], label=tr["gold_after_action"])
                     )
 
+                roll_buff_html = render_tavern_buffs(
+                    roll.get("tavern_buff_start"), roll.get("tavern_buff_end")
+                )
                 html_parts.append("<div class='roll-block'>")
                 html_parts.append(
                     f"<div class='roll-header'>"
-                    f"<span>{roll_label}</span>"
+                    f"<span class='roll-title-group'><span>{roll_label}</span>{roll_buff_html}</span>"
                     f"<span class='roll-gold-bar'>{roll_gold_html}</span>"
                     f"</div>"
                 )
@@ -3387,11 +4899,29 @@ def generate_html(games, output_path, card_catalog=None, game_numbers=None, lang
                             f"</span>"
                         )
 
+                replay_btn_html = ""
+                raw_replay = combat.get("replay")
+                if raw_replay and raw_replay.get("steps"):
+                    loc_replay = localize_combat_replay(raw_replay, game_idx, turn, by_card_id, tr["unknown"])
+                    if loc_replay:
+                        replay_key = f"{game_idx}-{turn}"
+                        combat_replays_map[replay_key] = loc_replay
+                        atk_cnt = sum(1 for s in loc_replay["steps"] if s.get("kind") == "attack")
+                        btn_lbl = (
+                            tr["replay_btn"].format(n=atk_cnt)
+                            if atk_cnt > 0
+                            else tr["replay_btn_no_atk"]
+                        )
+                        replay_btn_html = (
+                            f"<button class='replay-open-btn' data-replay-key='{html.escape(replay_key)}' type='button'>"
+                            f"{html.escape(btn_lbl)}</button>"
+                        )
+
                 html_parts.append("<div class='combat-block'>")
                 html_parts.append(
                     f"<div class='combat-header'>"
                     f"<span>{html.escape(tr['combat_header'])}</span>"
-                    f"<span class='roll-gold-bar'>{res_html}{life_diff_html}</span>"
+                    f"<span class='roll-gold-bar'>{replay_btn_html}{res_html}{life_diff_html}</span>"
                     f"</div>"
                 )
 
@@ -3460,6 +4990,125 @@ def generate_html(games, output_path, card_catalog=None, game_numbers=None, lang
         "<script id='card-catalog' type='application/json'>",
         safe_catalog_json,
         "</script>",
+    ])
+
+    if combat_replays_map:
+        replay_i18n = {
+            "unknown": tr["unknown"],
+            "tribe_sep": tr["tribe_sep"],
+            "is_single_game": is_single_game,
+            "kw_taunt": tr["kw_taunt"],
+            "kw_ds": tr["kw_ds"],
+            "kw_reborn": tr["kw_reborn"],
+            "kw_poison": tr["kw_poison"],
+            "kw_venom": tr["kw_venom"],
+            "kw_wf": tr["kw_wf"],
+            "kw_stealth": tr["kw_stealth"],
+            "combat_win": tr["combat_win"],
+            "combat_loss": tr["combat_loss"],
+            "combat_tie": tr["combat_tie"],
+            "turn_label": tr["replay_turn_label"],
+            "game_turn_label": tr["replay_game_turn_label"],
+            "play": tr["replay_play"],
+            "pause": tr["replay_pause"],
+            "steps_count": tr["replay_steps_count"],
+            "opp_hero": tr["replay_opp_hero"],
+            "my_hero": tr["replay_my_hero"],
+            "empty_board": tr["replay_empty_board"],
+            "tag_start": tr["replay_tag_start"],
+            "tag_soc": tr["replay_tag_soc"],
+            "tag_end": tr["replay_tag_end"],
+            "tag_me": tr["replay_tag_me"],
+            "tag_opp": tr["replay_tag_opp"],
+            "msg_start": tr["replay_msg_start"],
+            "msg_soc": tr["replay_msg_soc"],
+            "msg_win": tr["replay_msg_win"],
+            "msg_loss": tr["replay_msg_loss"],
+            "shield_pop": tr["replay_shield_pop"],
+            "shield_pop_log": tr["replay_shield_pop_log"],
+            "multi_hit": tr["replay_multi_hit"],
+            "dead": tr["replay_dead"],
+            "summon": tr["replay_summon"],
+            "summon_log": tr["replay_summon_log"],
+        }
+        safe_replays_json = json.dumps(combat_replays_map, ensure_ascii=False, separators=(",", ":")).replace("</", "<\/")
+        safe_replay_i18n_json = json.dumps(replay_i18n, ensure_ascii=False, separators=(",", ":")).replace("</", "<\/")
+        html_parts.extend([
+            f"<div id='combat-replay-modal' class='replay-modal' role='dialog' aria-modal='true' aria-label='{html.escape(tr['replay_modal_aria'])}'>",
+            "  <div class='replay-dialog'>",
+            "    <div class='replay-topbar'>",
+            "      <div class='replay-title-group'>",
+            "        <div class='replay-turn-nav'>",
+            f"          <button id='rp-prev-turn' class='replay-nav-btn' type='button'>{html.escape(tr['replay_prev_turn'])}</button>",
+            "          <span id='rp-turn-label' class='replay-turn-label'></span>",
+            f"          <button id='rp-next-turn' class='replay-nav-btn' type='button'>{html.escape(tr['replay_next_turn'])}</button>",
+            "        </div>",
+            "        <span id='rp-result-badge'></span>",
+            "      </div>",
+            "      <div style='display:flex;align-items:center;gap:10px;'>",
+            f"        <span style='font-size:0.74rem;color:#8e9ab5;'>{html.escape(tr['replay_shortcuts'])}</span>",
+            f"        <button id='rp-close' class='replay-close-btn' type='button' aria-label='{html.escape(tr['modal_close_aria'])}'>&times;</button>",
+            "      </div>",
+            "    </div>",
+            "    <div class='replay-body'>",
+            "      <div class='replay-stage-col'>",
+            "        <div id='rp-arena' class='replay-arena'>",
+            "          <svg id='rp-svg' class='replay-svg-layer'></svg>",
+            "          <div id='rp-opp-hero' class='replay-hero-strip'></div>",
+            "          <div id='rp-opp-board' class='replay-board-row'></div>",
+            "          <div class='replay-center-bar'>",
+            "            <div id='rp-action-text' class='replay-action-text'></div>",
+            "            <div class='replay-phase-tools'>",
+            f"              <button id='rp-phase-before' class='replay-mini-btn' type='button' style='display:none;'>{html.escape(tr['replay_phase_before'])}</button>",
+            f"              <button id='rp-phase-after' class='replay-mini-btn' type='button' style='display:none;'>{html.escape(tr['replay_phase_after'])}</button>",
+            f"              <button id='rp-replay-step' class='replay-mini-btn' type='button' style='display:none;'>{html.escape(tr['replay_again'])}</button>",
+            "            </div>",
+            "          </div>",
+            "          <div id='rp-my-board' class='replay-board-row'></div>",
+            "          <div id='rp-my-hero' class='replay-hero-strip'></div>",
+            "        </div>",
+            "        <div class='replay-controls'>",
+            "          <div class='replay-btn-group'>",
+            f"            <button id='rp-first' class='replay-ctrl-btn' type='button' title='{html.escape(tr['replay_first'])}'>⏮</button>",
+            f"            <button id='rp-prev' class='replay-ctrl-btn' type='button' title='{html.escape(tr['replay_prev'])}'>◀</button>",
+            f"            <button id='rp-play' class='replay-ctrl-btn primary' type='button'>{html.escape(tr['replay_play'])}</button>",
+            f"            <button id='rp-next' class='replay-ctrl-btn' type='button' title='{html.escape(tr['replay_next'])}'>▶</button>",
+            f"            <button id='rp-last' class='replay-ctrl-btn' type='button' title='{html.escape(tr['replay_last'])}'>⏭</button>",
+            "          </div>",
+            "          <div class='replay-scrubber-wrap'>",
+            "            <input id='rp-scrubber' class='replay-scrubber' type='range' min='0' max='0' value='0'>",
+            "            <span id='rp-counter' class='replay-step-counter'>0 / 0</span>",
+            "          </div>",
+            "          <div class='replay-speed-group'>",
+            "            <button class='replay-speed-btn' data-speed='0.5' type='button'>0.5x</button>",
+            "            <button class='replay-speed-btn active' data-speed='1' type='button'>1x</button>",
+            "            <button class='replay-speed-btn' data-speed='1.5' type='button'>1.5x</button>",
+            "            <button class='replay-speed-btn' data-speed='2.5' type='button'>2.5x</button>",
+            "          </div>",
+            "        </div>",
+            "      </div>",
+            "      <div class='replay-log-col'>",
+            "        <div class='replay-log-head'>",
+            f"          <span>{html.escape(tr['replay_log_head'])}</span>",
+            "          <span id='rp-log-count' style='color:#8f9cb8;font-weight:500;'></span>",
+            "        </div>",
+            "        <div id='rp-log-list' class='replay-log-list'></div>",
+            "      </div>",
+            "    </div>",
+            "  </div>",
+            "</div>",
+            "<script id='combat-replays' type='application/json'>",
+            safe_replays_json,
+            "</script>",
+            "<script id='combat-replay-i18n' type='application/json'>",
+            safe_replay_i18n_json,
+            "</script>",
+            "<script>",
+            COMBAT_REPLAY_JS,
+            "</script>",
+        ])
+
+    html_parts.extend([
         "</body>",
         "</html>",
     ])

@@ -1537,5 +1537,346 @@ class TestWatchMode(unittest.TestCase):
             self.assertTrue(os.path.isfile(out_html))
 
 
+
+class TestCombatReplay(unittest.TestCase):
+    def setUp(self):
+        self.tmp_dir = tempfile.TemporaryDirectory()
+        self.ja_catalog = bg_review._build_catalog_from_cards(SAMPLE_RAW_CARDS_JA, lang="ja")
+        self.en_catalog = bg_review._build_catalog_from_cards(SAMPLE_RAW_CARDS_EN, lang="en")
+
+    def tearDown(self):
+        self.tmp_dir.cleanup()
+
+    def _build_combat_replay_log(self):
+        lines = [
+            "D 12:00:00.000 GameState.DebugPrintPower() - CREATE_GAME",
+            "D 12:00:00.001 GameState.DebugPrintPower() -     Player EntityID=2 PlayerID=1 GameAccountId=[hi=1 lo=12345]",
+            "D 12:00:00.002 GameState.DebugPrintPower() -     Player EntityID=3 PlayerID=2 GameAccountId=[hi=0 lo=0]",
+            "D 12:00:00.003 GameState.DebugPrintGame() - PlayerID=1, PlayerName=TestPlayer#1234",
+            "D 12:00:00.004 GameState.DebugPrintGame() - GameType=GT_BATTLEGROUNDS",
+            "D 12:00:00.005 GameState.DebugPrintPower() - FULL_ENTITY - Creating ID=10 CardID=TB_BaconShop_HERO_43",
+            "D 12:00:00.006 GameState.DebugPrintPower() -     tag=CONTROLLER value=1",
+            "D 12:00:00.007 GameState.DebugPrintPower() -     tag=CARDTYPE value=HERO",
+            "D 12:00:00.008 GameState.DebugPrintPower() -     tag=ZONE value=PLAY",
+            "D 12:00:00.009 GameState.DebugPrintPower() -     tag=HEALTH value=30",
+            "D 12:00:00.010 GameState.DebugPrintPower() - TAG_CHANGE Entity=TestPlayer#1234 tag=HERO_ENTITY value=10",
+            "D 12:00:00.011 GameState.DebugPrintPower() - FULL_ENTITY - Creating ID=20 CardID=TB_BaconShopBob",
+            "D 12:00:00.012 GameState.DebugPrintPower() -     tag=CONTROLLER value=2",
+            "D 12:00:00.013 GameState.DebugPrintPower() -     tag=CARDTYPE value=HERO",
+            "D 12:00:00.014 GameState.DebugPrintPower() -     tag=ZONE value=PLAY",
+            # Turn 1 Recruit
+            "D 12:00:01.000 GameState.DebugPrintPower() - TAG_CHANGE Entity=TestPlayer#1234 tag=CURRENT_PLAYER value=1",
+            "D 12:00:01.001 GameState.DebugPrintPower() - TAG_CHANGE Entity=TestPlayer#1234 tag=TURN value=1",
+            "D 12:00:01.002 GameState.DebugPrintPower() - FULL_ENTITY - Creating ID=101 CardID=BG_Minion_01",
+            "D 12:00:01.003 GameState.DebugPrintPower() -     tag=CONTROLLER value=1",
+            "D 12:00:01.004 GameState.DebugPrintPower() -     tag=CARDTYPE value=MINION",
+            "D 12:00:01.005 GameState.DebugPrintPower() -     tag=ZONE value=PLAY",
+            "D 12:00:01.006 GameState.DebugPrintPower() -     tag=ZONE_POSITION value=1",
+            "D 12:00:01.007 GameState.DebugPrintPower() -     tag=ATK value=4",
+            "D 12:00:01.008 GameState.DebugPrintPower() -     tag=HEALTH value=5",
+            "D 12:00:01.009 GameState.DebugPrintPower() -     tag=DIVINE_SHIELD value=1",
+            "D 12:00:01.010 GameState.DebugPrintPower() -     tag=TAUNT value=1",
+            "D 12:00:01.011 GameState.DebugPrintPower() - TAG_CHANGE Entity=GameEntity tag=STEP value=MAIN_ACTION",
+            # Combat starts
+            "D 12:00:02.000 GameState.DebugPrintPower() - TAG_CHANGE Entity=TestPlayer#1234 tag=CURRENT_PLAYER value=0",
+            "D 12:00:02.001 GameState.DebugPrintPower() - TAG_CHANGE Entity=GameEntity tag=BOARD_VISUAL_STATE value=2",
+            "D 12:00:02.002 GameState.DebugPrintPower() - TAG_CHANGE Entity=20 tag=ZONE value=SETASIDE",
+            "D 12:00:02.003 GameState.DebugPrintPower() - FULL_ENTITY - Creating ID=30 CardID=BG28_HERO_801",
+            "D 12:00:02.004 GameState.DebugPrintPower() -     tag=CONTROLLER value=2",
+            "D 12:00:02.005 GameState.DebugPrintPower() -     tag=CARDTYPE value=HERO",
+            "D 12:00:02.006 GameState.DebugPrintPower() -     tag=ZONE value=PLAY",
+            "D 12:00:02.007 GameState.DebugPrintPower() -     tag=HEALTH value=30",
+            "D 12:00:02.008 GameState.DebugPrintPower() - FULL_ENTITY - Creating ID=201 CardID=BG_Minion_03",
+            "D 12:00:02.009 GameState.DebugPrintPower() -     tag=CONTROLLER value=2",
+            "D 12:00:02.010 GameState.DebugPrintPower() -     tag=CARDTYPE value=MINION",
+            "D 12:00:02.011 GameState.DebugPrintPower() -     tag=ZONE value=PLAY",
+            "D 12:00:02.012 GameState.DebugPrintPower() -     tag=ZONE_POSITION value=1",
+            "D 12:00:02.013 GameState.DebugPrintPower() -     tag=ATK value=2",
+            "D 12:00:02.014 GameState.DebugPrintPower() -     tag=HEALTH value=2",
+            "D 12:00:02.015 GameState.DebugPrintPower() -     tag=REBORN value=1",
+            "D 12:00:02.016 GameState.DebugPrintPower() -     tag=VENOMOUS value=1",
+            "D 12:00:02.017 GameState.DebugPrintPower() - TAG_CHANGE Entity=GameEntity tag=STEP value=MAIN_START",
+            # Start of Combat buff (+1/+1 to my minion 101)
+            "D 12:00:02.050 GameState.DebugPrintPower() - TAG_CHANGE Entity=101 tag=ATK value=5",
+            "D 12:00:02.051 GameState.DebugPrintPower() - TAG_CHANGE Entity=101 tag=HEALTH value=6",
+            # Attack 1: My 101 attacks Opp 201 -> shield pop on 101, 201 takes 5 dmg and dies, Reborn summons 202 (2/1)
+            "D 12:00:02.100 GameState.DebugPrintPower() - BLOCK_START BlockType=ATTACK Entity=[entityName=地霊術師 id=101 zone=PLAY zonePos=1 cardId=BG_Minion_01 player=1]",
+            "D 12:00:02.101 GameState.DebugPrintPower() -     TAG_CHANGE Entity=GameEntity tag=PROPOSED_ATTACKER value=101",
+            "D 12:00:02.102 GameState.DebugPrintPower() -     TAG_CHANGE Entity=GameEntity tag=PROPOSED_DEFENDER value=201",
+            "D 12:00:02.103 GameState.DebugPrintPower() -     TAG_CHANGE Entity=101 tag=ATTACKING value=1",
+            "D 12:00:02.104 GameState.DebugPrintPower() -     TAG_CHANGE Entity=201 tag=DEFENDING value=1",
+            "D 12:00:02.105 GameState.DebugPrintPower() -     TAG_CHANGE Entity=101 tag=DIVINE_SHIELD value=0",
+            "D 12:00:02.106 GameState.DebugPrintPower() -     META_DATA - Meta=DAMAGE Data=5 InfoCount=1",
+            "D 12:00:02.107 GameState.DebugPrintPower() -         Info[0] = [entityName=スカル id=201 zone=PLAY zonePos=1 cardId=BG_Minion_03 player=2]",
+            "D 12:00:02.108 GameState.DebugPrintPower() -     TAG_CHANGE Entity=201 tag=DAMAGE value=5",
+            "D 12:00:02.109 GameState.DebugPrintPower() - BLOCK_END",
+            "D 12:00:02.110 GameState.DebugPrintPower() - BLOCK_START BlockType=DEATHS Entity=GameEntity",
+            "D 12:00:02.111 GameState.DebugPrintPower() -     TAG_CHANGE Entity=201 tag=ZONE value=GRAVEYARD",
+            "D 12:00:02.112 GameState.DebugPrintPower() -     FULL_ENTITY - Creating ID=202 CardID=BG_Minion_03",
+            "D 12:00:02.113 GameState.DebugPrintPower() -         tag=CONTROLLER value=2",
+            "D 12:00:02.114 GameState.DebugPrintPower() -         tag=CARDTYPE value=MINION",
+            "D 12:00:02.115 GameState.DebugPrintPower() -         tag=ZONE value=PLAY",
+            "D 12:00:02.116 GameState.DebugPrintPower() -         tag=ZONE_POSITION value=1",
+            "D 12:00:02.117 GameState.DebugPrintPower() -         tag=ATK value=2",
+            "D 12:00:02.118 GameState.DebugPrintPower() -         tag=HEALTH value=1",
+            "D 12:00:02.119 GameState.DebugPrintPower() - BLOCK_END",
+            # Attack 2: Opp 202 attacks My 101 -> 202 dies, 101 takes 2 dmg and survives
+            "D 12:00:02.200 GameState.DebugPrintPower() - BLOCK_START BlockType=ATTACK Entity=202",
+            "D 12:00:02.201 GameState.DebugPrintPower() -     TAG_CHANGE Entity=GameEntity tag=PROPOSED_ATTACKER value=202",
+            "D 12:00:02.202 GameState.DebugPrintPower() -     TAG_CHANGE Entity=GameEntity tag=PROPOSED_DEFENDER value=101",
+            "D 12:00:02.203 GameState.DebugPrintPower() -     TAG_CHANGE Entity=202 tag=ATTACKING value=1",
+            "D 12:00:02.204 GameState.DebugPrintPower() -     TAG_CHANGE Entity=101 tag=DEFENDING value=1",
+            "D 12:00:02.205 GameState.DebugPrintPower() -     META_DATA - Meta=DAMAGE Data=2 InfoCount=1",
+            "D 12:00:02.206 GameState.DebugPrintPower() -         Info[0] = 101",
+            "D 12:00:02.207 GameState.DebugPrintPower() -     TAG_CHANGE Entity=101 tag=DAMAGE value=2",
+            "D 12:00:02.208 GameState.DebugPrintPower() -     META_DATA - Meta=DAMAGE Data=5 InfoCount=1",
+            "D 12:00:02.209 GameState.DebugPrintPower() -         Info[0] = 202",
+            "D 12:00:02.210 GameState.DebugPrintPower() -     TAG_CHANGE Entity=202 tag=DAMAGE value=5",
+            "D 12:00:02.211 GameState.DebugPrintPower() - BLOCK_END",
+            "D 12:00:02.212 GameState.DebugPrintPower() - BLOCK_START BlockType=DEATHS Entity=GameEntity",
+            "D 12:00:02.213 GameState.DebugPrintPower() -     TAG_CHANGE Entity=202 tag=ZONE value=GRAVEYARD",
+            "D 12:00:02.214 GameState.DebugPrintPower() - BLOCK_END",
+            # Hero final strike (ME deals 3)
+            "D 12:00:02.300 GameState.DebugPrintPower() - BLOCK_START BlockType=ATTACK Entity=[entityName=ブラン id=10 zone=PLAY zonePos=0 cardId=TB_BaconShop_HERO_43 player=1]",
+            "D 12:00:02.301 GameState.DebugPrintPower() -     TAG_CHANGE Entity=GameEntity tag=PROPOSED_ATTACKER value=10",
+            "D 12:00:02.302 GameState.DebugPrintPower() -     TAG_CHANGE Entity=GameEntity tag=PROPOSED_DEFENDER value=30",
+            "D 12:00:02.303 GameState.DebugPrintPower() -     TAG_CHANGE Entity=10 tag=ATTACKING value=1",
+            "D 12:00:02.304 GameState.DebugPrintPower() -     TAG_CHANGE Entity=30 tag=DEFENDING value=1",
+            "D 12:00:02.305 GameState.DebugPrintPower() -     TAG_CHANGE Entity=30 tag=PREDAMAGE value=3",
+            "D 12:00:02.306 GameState.DebugPrintPower() - BLOCK_END",
+            # Teardown: Bob returns & visual state returns to 1 (must NOT pollute replay board)
+            "D 12:00:02.400 GameState.DebugPrintPower() - TAG_CHANGE Entity=GameEntity tag=BOARD_VISUAL_STATE value=1",
+            "D 12:00:02.401 GameState.DebugPrintPower() - TAG_CHANGE Entity=20 tag=ZONE value=PLAY",
+            "D 12:00:02.402 GameState.DebugPrintPower() - TAG_CHANGE Entity=101 tag=ZONE value=SETASIDE",
+            "D 12:00:02.403 GameState.DebugPrintPower() - TAG_CHANGE Entity=GameEntity tag=STEP value=MAIN_END",
+            "D 12:00:02.500 GameState.DebugPrintPower() - TAG_CHANGE Entity=TestPlayer#1234 tag=PLAYSTATE value=WON",
+            "D 12:00:02.501 GameState.DebugPrintPower() - TAG_CHANGE Entity=GameEntity tag=STATE value=COMPLETE",
+        ]
+        return "\n".join(lines) + "\n"
+
+    def test_parse_and_render_combat_replay_ja_and_en(self):
+        log_path = os.path.join(self.tmp_dir.name, "combat_replay.log")
+        with open(log_path, "w", encoding="utf-8", newline="\n") as f:
+            f.write(self._build_combat_replay_log())
+
+        games = bg_review.parse_power_log(log_path)
+        self.assertEqual(len(games), 1)
+        combat = games[0]["turns"][1]["combat"]
+        self.assertEqual(combat["result"], "WIN")
+        self.assertEqual(combat["damage"], 3)
+
+        replay = combat["replay"]
+        self.assertIsNotNone(replay)
+        kinds = [s["kind"] for s in replay["steps"]]
+        self.assertEqual(kinds, ["start", "soc", "attack", "attack", "hero_attack"])
+
+        # Start board preserves Taunt/DS and Reborn/Venomous
+        self.assertEqual(replay["steps"][0]["my"][0]["t"], 1)
+        self.assertEqual(replay["steps"][0]["my"][0]["ds"], 1)
+        self.assertEqual(replay["steps"][0]["opp"][0]["rb"], 1)
+        self.assertEqual(replay["steps"][0]["opp"][0]["vn"], 1)
+
+        # SoC step reflects +1/+1 buff
+        self.assertEqual(replay["steps"][1]["my"][0]["atk"], 5)
+        self.assertEqual(replay["steps"][1]["my"][0]["hp"], 6)
+
+        # Attack 1: shield pop on 101, 201 died, Reborn token 202 summoned
+        atk1 = replay["steps"][2]
+        self.assertEqual(atk1["attacker"], "101")
+        self.assertEqual(atk1["defender"], "201")
+        self.assertEqual(atk1["shields"], ["101"])
+        self.assertEqual([d["id"] for d in atk1["died"]], ["201"])
+        self.assertEqual([s["id"] for s in atk1["summoned"]], ["202"])
+        self.assertEqual(atk1["myAfter"][0]["ds"], 0)
+
+        # Attack 2 & hero_attack: 101 survives at 4 HP and is NOT wiped by teardown
+        hero_step = replay["steps"][4]
+        self.assertEqual(hero_step["side"], "ME")
+        self.assertEqual(hero_step["dmg"], 3)
+        self.assertEqual(len(hero_step["my"]), 1)
+        self.assertEqual(hero_step["my"][0]["hp"], 4)
+        self.assertEqual(len(hero_step["opp"]), 0)
+
+        # HTML generation (JA & EN, plus multi-game key test)
+        ja_html_path = os.path.join(self.tmp_dir.name, "replay_ja.html")
+        en_html_path = os.path.join(self.tmp_dir.name, "replay_en.html")
+        bg_review.generate_html(games, ja_html_path, card_catalog=self.ja_catalog, lang="ja")
+        bg_review.generate_html(
+            [games[0], games[0]],
+            en_html_path,
+            card_catalog=self.en_catalog,
+            game_numbers=[1, 2],
+            lang="en",
+        )
+
+        with open(ja_html_path, encoding="utf-8") as f:
+            ja_doc = f.read()
+        self.assertIn("data-replay-key='1-1'", ja_doc)
+        self.assertIn("▶ 戦闘を再現（2手）", ja_doc)
+        self.assertIn("id='combat-replay-modal'", ja_doc)
+        self.assertIn("rcard-taunt-crest", ja_doc)
+        self.assertIn("has-reborn", ja_doc)
+
+        with open(en_html_path, encoding="utf-8") as f:
+            en_doc = f.read()
+        self.assertIn("data-replay-key='1-1'", en_doc)
+        self.assertIn("data-replay-key='2-1'", en_doc)
+        self.assertIn("▶ Replay Combat (2)", en_doc)
+        # Catalog-localized EN minion name inside combat replay JSON
+        self.assertIn("Razorfen Geomancer", en_doc)
+        self.assertIn("Scarlet Skull", en_doc)
+
+        # AI text generation remains unaffected (no replay metadata leaked)
+        ai_path = os.path.join(self.tmp_dir.name, "replay_ai.md")
+        bg_review.generate_ai_text(games, ai_path, card_catalog=self.ja_catalog, lang="ja")
+        with open(ai_path, encoding="utf-8") as f:
+            ai_doc = f.read()
+        self.assertIn("戦闘: 勝利(+3)", ai_doc)
+        self.assertNotIn("combat-replay", ai_doc)
+
+
+
+class TestTavernBuffDisplay(unittest.TestCase):
+    def setUp(self):
+        self.tmp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp_dir.cleanup)
+        cards_ja = [
+            {"id": "TB_BaconShop_HERO_49", "dbfId": 1, "name": "マイエヴ", "type": "HERO"},
+            {"id": "BG20_100", "dbfId": 10, "name": "レイザーフェンの地術師", "type": "MINION", "techLevel": 1, "attack": 3, "health": 1},
+            {"id": "BG25_022", "dbfId": 11, "name": "スカーレット・スカル", "type": "MINION", "techLevel": 2, "attack": 2, "health": 1},
+        ]
+        cards_en = [
+            {"id": "TB_BaconShop_HERO_49", "dbfId": 1, "name": "Maiev", "type": "HERO"},
+            {"id": "BG20_100", "dbfId": 10, "name": "Razorfen Geomancer", "type": "MINION", "techLevel": 1, "attack": 3, "health": 1},
+            {"id": "BG25_022", "dbfId": 11, "name": "Scarlet Skull", "type": "MINION", "techLevel": 2, "attack": 2, "health": 1},
+        ]
+        self.ja_catalog = bg_review._build_catalog_from_cards(cards_ja, lang="ja")
+        self.en_catalog = bg_review._build_catalog_from_cards(cards_en, lang="en")
+
+    def _build_log(self):
+        lines = [
+            "D 10:00:00.0000000 GameState.DebugPrintPower() - CREATE_GAME",
+            "D 10:00:00.0000000 GameState.DebugPrintPower() -     Player EntityID=2 PlayerID=1 GameAccountId=[hi=144 lo=999]",
+            "D 10:00:00.0000000 GameState.DebugPrintPower() -     Player EntityID=3 PlayerID=9 GameAccountId=[hi=0 lo=0]",
+            "D 10:00:00.0000000 GameState.DebugPrintGame() - GameType=GT_BATTLEGROUNDS",
+            "D 10:00:00.0000000 GameState.DebugPrintGame() - PlayerID=1, PlayerName=TestPlayer#1234",
+            "D 10:00:00.0000000 GameState.DebugPrintPower() -     FULL_ENTITY - Creating ID=10 CardID=TB_BaconShop_HERO_49",
+            "D 10:00:00.0000000 GameState.DebugPrintPower() -         tag=CONTROLLER value=1",
+            "D 10:00:00.0000000 GameState.DebugPrintPower() -         tag=ZONE value=PLAY",
+            "D 10:00:00.0000000 GameState.DebugPrintPower() -         tag=CARDTYPE value=HERO",
+            "D 10:00:00.0000000 GameState.DebugPrintPower() -         tag=HEALTH value=30",
+            "D 10:00:00.0000000 GameState.DebugPrintPower() - TAG_CHANGE Entity=TestPlayer#1234 tag=HERO_ENTITY value=10",
+            # Turn 1 Recruit
+            "D 10:00:01.0000000 GameState.DebugPrintPower() - TAG_CHANGE Entity=TestPlayer#1234 tag=CURRENT_PLAYER value=1",
+            "D 10:00:01.0000000 GameState.DebugPrintPower() - TAG_CHANGE Entity=TestPlayer#1234 tag=TURN value=1",
+            "D 10:00:01.0000000 GameState.DebugPrintPower() - TAG_CHANGE Entity=TestPlayer#1234 tag=RESOURCES value=10",
+            # Roll 0 initial shop (no buffs yet)
+            "D 10:00:02.0000000 GameState.DebugPrintPower() - FULL_ENTITY - Creating ID=100 CardID=BG20_100",
+            "D 10:00:02.0000000 GameState.DebugPrintPower() -     tag=CONTROLLER value=9",
+            "D 10:00:02.0000000 GameState.DebugPrintPower() -     tag=ZONE value=PLAY",
+            "D 10:00:02.0000000 GameState.DebugPrintPower() -     tag=CARDTYPE value=MINION",
+            # Reroll -> Roll 1 (still no buffs at start)
+            "D 10:00:03.0000000 GameState.DebugPrintPower() - BLOCK_START BlockType=PLAY Entity=[entityName=Refresh id=50 zone=PLAY zonePos=0 cardId=TB_BaconShop_8p_Reroll_Button player=1]",
+            "D 10:00:03.0000000 GameState.DebugPrintPower() -     TAG_CHANGE Entity=100 tag=ZONE value=REMOVEDFROMGAME",
+            "D 10:00:03.0000000 GameState.DebugPrintPower() -     FULL_ENTITY - Creating ID=101 CardID=BG25_022",
+            "D 10:00:03.0000000 GameState.DebugPrintPower() -         tag=CONTROLLER value=9",
+            "D 10:00:03.0000000 GameState.DebugPrintPower() -         tag=ZONE value=PLAY",
+            "D 10:00:03.0000000 GameState.DebugPrintPower() -         tag=CARDTYPE value=MINION",
+            "D 10:00:03.0000000 GameState.DebugPrintPower() - BLOCK_END",
+            # Mid-Roll 1: BG_ShopBuff +4/+4, BG_ShopBuff_Elemental +2/+2, Tavern Spell +1/+3
+            "D 10:00:04.0000000 GameState.DebugPrintPower() - FULL_ENTITY - Creating ID=500 CardID=",
+            "D 10:00:04.0000000 GameState.DebugPrintPower() -     tag=ZONE value=SETASIDE",
+            "D 10:00:04.0000000 GameState.DebugPrintPower() -     tag=CONTROLLER value=1",
+            "D 10:00:04.0000000 GameState.DebugPrintPower() - SHOW_ENTITY - Updating Entity=500 CardID=BG_ShopBuff",
+            "D 10:00:04.0000000 GameState.DebugPrintPower() -     tag=CONTROLLER value=1",
+            "D 10:00:04.0000000 GameState.DebugPrintPower() -     tag=CARDTYPE value=ENCHANTMENT",
+            "D 10:00:04.0000000 GameState.DebugPrintPower() -     tag=ZONE value=SETASIDE",
+            "D 10:00:04.0000000 GameState.DebugPrintPower() - TAG_CHANGE Entity=500 tag=ZONE value=PLAY",
+            "D 10:00:04.0000000 GameState.DebugPrintPower() - TAG_CHANGE Entity=500 tag=TAG_SCRIPT_DATA_NUM_1 value=4",
+            "D 10:00:04.0000000 GameState.DebugPrintPower() - TAG_CHANGE Entity=500 tag=TAG_SCRIPT_DATA_NUM_2 value=4",
+            "D 10:00:04.1000000 GameState.DebugPrintPower() - FULL_ENTITY - Creating ID=501 CardID=BG_ShopBuff_Elemental",
+            "D 10:00:04.1000000 GameState.DebugPrintPower() -     tag=CONTROLLER value=1",
+            "D 10:00:04.1000000 GameState.DebugPrintPower() -     tag=ZONE value=PLAY",
+            "D 10:00:04.1000000 GameState.DebugPrintPower() - TAG_CHANGE Entity=501 tag=TAG_SCRIPT_DATA_NUM_1 value=2",
+            "D 10:00:04.1000000 GameState.DebugPrintPower() - TAG_CHANGE Entity=501 tag=TAG_SCRIPT_DATA_NUM_2 value=2",
+            "D 10:00:04.2000000 GameState.DebugPrintPower() - TAG_CHANGE Entity=TestPlayer#1234 tag=TAVERN_SPELL_ATTACK_INCREASE value=1",
+            "D 10:00:04.2000000 GameState.DebugPrintPower() - TAG_CHANGE Entity=TestPlayer#1234 tag=TAVERN_SPELL_HEALTH_INCREASE value=3",
+            # Opponent's BG_ShopBuff (controller=9) should be ignored
+            "D 10:00:04.3000000 GameState.DebugPrintPower() - FULL_ENTITY - Creating ID=502 CardID=BG_ShopBuff",
+            "D 10:00:04.3000000 GameState.DebugPrintPower() -     tag=CONTROLLER value=9",
+            "D 10:00:04.3000000 GameState.DebugPrintPower() -     tag=ZONE value=PLAY",
+            "D 10:00:04.3000000 GameState.DebugPrintPower() -     tag=TAG_SCRIPT_DATA_NUM_1 value=50",
+            "D 10:00:04.3000000 GameState.DebugPrintPower() -     tag=TAG_SCRIPT_DATA_NUM_2 value=50",
+            # Reroll -> Roll 2 (carries over +4/+4, Elemental +2/+2, Spell +1/+3)
+            "D 10:00:05.0000000 GameState.DebugPrintPower() - BLOCK_START BlockType=PLAY Entity=[entityName=Refresh id=50 zone=PLAY zonePos=0 cardId=TB_BaconShop_8p_Reroll_Button player=1]",
+            "D 10:00:05.0000000 GameState.DebugPrintPower() -     TAG_CHANGE Entity=101 tag=ZONE value=REMOVEDFROMGAME",
+            "D 10:00:05.0000000 GameState.DebugPrintPower() -     FULL_ENTITY - Creating ID=102 CardID=BG20_100",
+            "D 10:00:05.0000000 GameState.DebugPrintPower() -         tag=CONTROLLER value=9",
+            "D 10:00:05.0000000 GameState.DebugPrintPower() -         tag=ZONE value=PLAY",
+            "D 10:00:05.0000000 GameState.DebugPrintPower() -         tag=CARDTYPE value=MINION",
+            "D 10:00:05.0000000 GameState.DebugPrintPower() - BLOCK_END",
+            "D 10:00:06.0000000 GameState.DebugPrintPower() - TAG_CHANGE Entity=GameEntity tag=STATE value=COMPLETE",
+        ]
+        log_path = os.path.join(self.tmp_dir.name, "tavern_buff.log")
+        with open(log_path, "w", encoding="utf-8", newline="\n") as f:
+            f.write("\n".join(lines) + "\n")
+        return log_path
+
+    def test_tavern_buff_parsed_per_roll_and_rendered_in_html(self):
+        log_path = self._build_log()
+        games = bg_review.parse_power_log(log_path)
+        self.assertEqual(len(games), 1)
+        rolls = games[0]["turns"][1]["rolls"]
+        self.assertEqual(len(rolls), 3)
+
+        # Roll 0: no buffs
+        self.assertEqual(rolls[0]["tavern_buff_start"], {"all": (0, 0), "tribes": {}, "spell": (0, 0)})
+        self.assertEqual(rolls[0]["tavern_buff_end"], {"all": (0, 0), "tribes": {}, "spell": (0, 0)})
+
+        # Roll 1: increased mid-roll; opponent's +50/+50 BG_ShopBuff ignored
+        self.assertEqual(rolls[1]["tavern_buff_start"], {"all": (0, 0), "tribes": {}, "spell": (0, 0)})
+        self.assertEqual(
+            rolls[1]["tavern_buff_end"],
+            {"all": (4, 4), "tribes": {"ELEMENTAL": (2, 2)}, "spell": (1, 3)},
+        )
+
+        # Roll 2: starts and ends with carried-over buff values
+        self.assertEqual(
+            rolls[2]["tavern_buff_start"],
+            {"all": (4, 4), "tribes": {"ELEMENTAL": (2, 2)}, "spell": (1, 3)},
+        )
+        self.assertEqual(rolls[2]["tavern_buff_end"], rolls[2]["tavern_buff_start"])
+
+        # HTML (JA & EN)
+        ja_html = os.path.join(self.tmp_dir.name, "buff_ja.html")
+        en_html = os.path.join(self.tmp_dir.name, "buff_en.html")
+        bg_review.generate_html(games, ja_html, card_catalog=self.ja_catalog, lang="ja")
+        bg_review.generate_html(games, en_html, card_catalog=self.en_catalog, lang="en")
+
+        with open(ja_html, encoding="utf-8") as f:
+            ja_doc = f.read()
+        self.assertIn("酒場バフ</span><span class='tavern-buff-val'>+0/+0</span><span class='gold-arrow'>→</span><span class='tavern-buff-val'>+4/+4</span>", ja_doc)
+        self.assertIn("酒場バフ</span><span class='tavern-buff-val'>+4/+4</span>", ja_doc)
+        self.assertIn("酒場バフ(エレメンタル)</span><span class='tavern-buff-val'>+2/+2</span>", ja_doc)
+        self.assertIn("酒場呪文バフ</span><span class='tavern-buff-val'>+1/+3</span>", ja_doc)
+        self.assertNotIn("+50/+50", ja_doc)
+        # Roll 0 has no buff, so only Roll 1 & Roll 2 render roll-buff-bar
+        self.assertEqual(ja_doc.count("<span class='roll-buff-bar'>"), 2)
+
+        with open(en_html, encoding="utf-8") as f:
+            en_doc = f.read()
+        self.assertIn("Tavern Buff</span><span class='tavern-buff-val'>+4/+4</span>", en_doc)
+        self.assertIn("Tavern (Elemental)</span><span class='tavern-buff-val'>+2/+2</span>", en_doc)
+        self.assertIn("Tavern Spell</span><span class='tavern-buff-val'>+1/+3</span>", en_doc)
+
+        # AI text remains unaffected
+        ai_path = os.path.join(self.tmp_dir.name, "buff_ai.md")
+        bg_review.generate_ai_text(games, ai_path, card_catalog=self.ja_catalog, lang="ja")
+        with open(ai_path, encoding="utf-8") as f:
+            ai_doc = f.read()
+        self.assertNotIn("酒場バフ", ai_doc)
+        self.assertNotIn("酒場呪文バフ", ai_doc)
+
+
 if __name__ == "__main__":
     unittest.main()
