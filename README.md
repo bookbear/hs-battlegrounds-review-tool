@@ -44,7 +44,7 @@ Python標準ライブラリのみで動作するため、追加パッケージ�
 
 - **Windows 版実行ファイル（`bg_review.exe`）** を [Releases](https://github.com/bookbear/hs-battlegrounds-review-tool/releases) からダウンロードして使う場合は **Python のインストールは不要** です（ダブルクリックで監視モードが起動します）。
 - スクリプトを直接実行する場合: **Python 3.9 以上**（標準ライブラリのみ使用：`argparse`, `datetime`, `glob`, `gzip`, `html`, `json`, `os`, `pathlib`, `re`, `sys`, `tempfile`, `time`, `urllib.error`, `urllib.request`, `webbrowser`）
-- **インターネット接続**（任意：HearthstoneJSON からのカードマスタ・カード画像取得に使用。取得したカードマスタはローカルに24時間キャッシュされ、オフライン時や通信失敗時はローカルキャッシュまたは CardID ベースで動作します）
+- **インターネット接続**（任意：HearthstoneJSON からのカードマスタ・カード画像取得に使用。カードマスタはローカルに24時間キャッシュされ、カード画像は共通キャッシュに保存したうえで出力先フォルダ内の `img_cache/` から相対パス参照されるため、HTML 内に OS アカウント名や絶対パスを含めずにローカル表示・オフライン再利用が可能です）
 
 ---
 
@@ -84,8 +84,9 @@ python bg_review.py [オプション]
 | `--open` / `--no-open` | - | 生成した HTML をデフォルトブラウザで自動で開くか（デフォルト: `--watch` 時は開く / 単発解析時は開かない） |
 | `--open-delay` | - | `--watch` 時に試合終了検知からブラウザで開くまでの待機秒数（デフォルト: `0`） |
 | `--include-existing` | - | `--watch` 開始時にすでにログ内で完了している試合も初回に生成する（デフォルトはスキップ） |
-| `--refresh-cache` | - | ローカルキャッシュを無視して HearthstoneJSON から最新カードマスタを再取得 |
+| `--refresh-cache` | - | ローカルキャッシュを無視して HearthstoneJSON から最新カードマスタ・カード画像を再取得 |
 | `--offline` | - | ネットワークアクセスを行わず、ローカルキャッシュ（未取得時は CardID）のみ使用 |
+| `--online-images` | - | ローカル画像キャッシュを使わず、従来のオンラインURL（HearthstoneJSON）のみをHTMLに出力（GitHub Pages等のWeb公開向け） |
 
 ### 実行例
 

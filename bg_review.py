@@ -1,4 +1,5 @@
 import argparse
+import concurrent.futures
 import datetime
 import glob
 import gzip
@@ -7,17 +8,23 @@ import json
 import os
 import pathlib
 import re
+import shutil
 import sys
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.request
 import webbrowser
 
 
-# HearthstoneJSON カードマスタのローカルキャッシュ設定
+# HearthstoneJSON カードマスタ・カード画像のローカルキャッシュ設定
 CATALOG_CACHE_VERSION = 2
 CATALOG_CACHE_TTL_SECONDS = 24 * 60 * 60
+IMAGE_MISSING_CACHE_TTL_SECONDS = 24 * 60 * 60
+IMAGE_DOWNLOAD_MAX_WORKERS = 12
+IMAGE_DOWNLOAD_TIMEOUT = 10
+HTML_LOCAL_IMAGE_DIRNAME = "img_cache"
 
 # バトルグラウンド種族定義（現行プール10種族 + ナーガ復帰時用ラベル）
 BG_BASE_TRIBES = [
@@ -128,6 +135,7 @@ I18N = {
         "kw_venom": "毒袋",
         "kw_wf": "疾風",
         "kw_stealth": "隠れ身",
+        "kw_resilient": "強靭",
         "gold_title": "所持金 {num}",
         "tier_cost_title": "ターン開始時の酒場グレードアップ必要コイン数",
         "tier_cost_label": "開始時UP費用",
@@ -324,6 +332,7 @@ I18N = {
         "kw_venom": "Venomous",
         "kw_wf": "Windfury",
         "kw_stealth": "Stealth",
+        "kw_resilient": "Resilient",
         "gold_title": "Gold {num}",
         "tier_cost_title": "Tavern upgrade cost at start of turn",
         "tier_cost_label": "Start Upgrade Cost",
@@ -853,6 +862,477 @@ def fetch_card_catalog(
         return empty_catalog
 
 
+def _sanitize_cache_card_id(card_id):
+    """カードIDをキャッシュファイル名として安全な文字列へ正規化する"""
+    if not card_id or not isinstance(card_id, str):
+        return ""
+    cleaned = re.sub(r"[^A-Za-z0-9._-]", "_", card_id.strip())
+    if not cleaned or cleaned in (".", "..") or ".." in cleaned:
+        return ""
+    return cleaned
+
+
+def _is_valid_image_bytes(data, ext):
+    """ダウンロードしたバイト列が画像ファイルとして妥当か簡易検証する"""
+    if not data or len(data) < 16:
+        return False
+    ext_l = (ext or "").lower()
+    if ext_l == ".png":
+        return data.startswith(b"\x89PNG\r\n\x1a\n")
+    if ext_l in (".jpg", ".jpeg"):
+        return data.startswith(b"\xff\xd8\xff")
+    if ext_l == ".webp":
+        return data[:4] == b"RIFF" and data[8:12] == b"WEBP"
+    return (
+        data.startswith(b"\x89PNG\r\n\x1a\n")
+        or data.startswith(b"\xff\xd8\xff")
+        or (data[:4] == b"RIFF" and data[8:12] == b"WEBP")
+    )
+
+
+def _get_image_cache_root(cache_dir=None):
+    """カード画像ローカルキャッシュのルートディレクトリを返す"""
+    resolved_cache_dir = cache_dir if cache_dir is not None else get_default_cache_dir()
+    return os.path.join(resolved_cache_dir, "images")
+
+
+def _load_image_missing_cache(cache_root, now=None):
+    """404 だった画像キーのネガティブキャッシュを読み込む（期限切れエントリは除外）"""
+    missing_path = os.path.join(cache_root, "missing_cache.json")
+    if not os.path.isfile(missing_path):
+        return {}
+    if now is None:
+        now = time.time()
+    try:
+        with open(missing_path, "r", encoding="utf-8") as f:
+            payload = json.load(f)
+        if not isinstance(payload, dict):
+            return {}
+        entries = payload.get("missing", payload)
+        if not isinstance(entries, dict):
+            return {}
+        valid = {}
+        for k, ts in entries.items():
+            if isinstance(k, str) and isinstance(ts, (int, float)):
+                if (now - ts) < IMAGE_MISSING_CACHE_TTL_SECONDS:
+                    valid[k] = ts
+        return valid
+    except Exception:
+        return {}
+
+
+def _save_image_missing_cache(cache_root, missing_map):
+    """404 画像キーのネガティブキャッシュを原子的に保存する"""
+    try:
+        os.makedirs(cache_root, exist_ok=True)
+        missing_path = os.path.join(cache_root, "missing_cache.json")
+        fd, tmp_path = tempfile.mkstemp(prefix=".img_missing_", suffix=".tmp", dir=cache_root)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump({"version": 1, "missing": missing_map}, f, ensure_ascii=False)
+            os.replace(tmp_path, missing_path)
+        except Exception:
+            if os.path.exists(tmp_path):
+                try:
+                    os.remove(tmp_path)
+                except OSError:
+                    pass
+    except Exception:
+        pass
+
+
+def _build_image_candidates(card_id, hs_locale, is_hero=False):
+    """カードの画像キャッシュ候補 [(rel_key, remote_url), ...] を優先順で返す"""
+    safe_id = _sanitize_cache_card_id(card_id)
+    if not safe_id:
+        return []
+    bgs_base = f"https://art.hearthstonejson.com/v1/bgs/latest/{hs_locale}/256x"
+    render_base = f"https://art.hearthstonejson.com/v1/render/latest/{hs_locale}/256x"
+    art_base = "https://art.hearthstonejson.com/v1/256x"
+    if is_hero:
+        return [
+            (f"render/{hs_locale}/256x/{safe_id}.png", f"{render_base}/{card_id}.png"),
+            (f"bgs/{hs_locale}/256x/{safe_id}.png", f"{bgs_base}/{card_id}.png"),
+            (f"art/256x/{safe_id}.jpg", f"{art_base}/{card_id}.jpg"),
+        ]
+    cands = [
+        (f"bgs/{hs_locale}/256x/{safe_id}.png", f"{bgs_base}/{card_id}.png"),
+        (f"render/{hs_locale}/256x/{safe_id}.png", f"{render_base}/{card_id}.png"),
+    ]
+    if card_id.endswith("_G") and len(card_id) > 2:
+        base_cid = card_id[:-2]
+        safe_base = _sanitize_cache_card_id(base_cid)
+        if safe_base:
+            cands.append((f"bgs/{hs_locale}/256x/{safe_base}.png", f"{bgs_base}/{base_cid}.png"))
+    cands.append((f"art/256x/{safe_id}.jpg", f"{art_base}/{card_id}.jpg"))
+    return cands
+
+
+def _build_art_candidates(card_id):
+    """戦闘リプレイ用カードアート（JPG）のキャッシュ候補 [(rel_key, remote_url), ...] を返す"""
+    safe_id = _sanitize_cache_card_id(card_id)
+    if not safe_id:
+        return []
+    art_base = "https://art.hearthstonejson.com/v1/256x"
+    cands = [(f"art/256x/{safe_id}.jpg", f"{art_base}/{card_id}.jpg")]
+    if card_id.endswith("_G") and len(card_id) > 2:
+        base_cid = card_id[:-2]
+        safe_base = _sanitize_cache_card_id(base_cid)
+        if safe_base:
+            cands.append((f"art/256x/{safe_base}.jpg", f"{art_base}/{base_cid}.jpg"))
+    return cands
+
+
+def _image_cache_local_path(cache_root, rel_key):
+    return os.path.join(cache_root, *rel_key.split("/"))
+
+
+def _is_cached_image_file_ready(local_path):
+    try:
+        return os.path.isfile(local_path) and os.path.getsize(local_path) >= 16
+    except OSError:
+        return False
+
+
+def _save_image_file_atomic(local_path, data):
+    parent = os.path.dirname(local_path)
+    os.makedirs(parent, exist_ok=True)
+    fd, tmp_path = tempfile.mkstemp(prefix=".img_", suffix=".tmp", dir=parent)
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+        os.replace(tmp_path, local_path)
+        return True
+    except Exception:
+        if os.path.exists(tmp_path):
+            try:
+                os.remove(tmp_path)
+            except OSError:
+                pass
+        return False
+
+
+def _stage_output_image_file(src_path, dst_path):
+    """共通キャッシュ画像を出力HTML横の img_cache へハードリンク（別ドライブ時はコピー）で配置する"""
+    try:
+        if os.path.isfile(dst_path):
+            try:
+                if os.path.samefile(src_path, dst_path):
+                    return True
+            except OSError:
+                pass
+            src_st = os.stat(src_path)
+            dst_st = os.stat(dst_path)
+            if src_st.st_size == dst_st.st_size and int(src_st.st_mtime) == int(dst_st.st_mtime):
+                return True
+
+        parent = os.path.dirname(dst_path)
+        os.makedirs(parent, exist_ok=True)
+        # 一時ファイル名でリンク／コピーしてから os.replace することで原子的かつ安全に更新する
+        fd, tmp_path = tempfile.mkstemp(prefix=".stage_", suffix=".tmp", dir=parent)
+        os.close(fd)
+        try:
+            os.remove(tmp_path)
+        except OSError:
+            pass
+        try:
+            try:
+                os.link(src_path, tmp_path)
+            except OSError:
+                shutil.copy2(src_path, tmp_path)
+            os.replace(tmp_path, dst_path)
+            return True
+        except Exception:
+            if os.path.exists(tmp_path):
+                try:
+                    os.remove(tmp_path)
+                except OSError:
+                    pass
+            return False
+    except OSError:
+        return False
+
+
+def sync_card_image_cache(
+    card_requests,
+    art_card_ids=None,
+    lang="ja",
+    cache_dir=None,
+    refresh_cache=False,
+    offline=False,
+    max_workers=IMAGE_DOWNLOAD_MAX_WORKERS,
+    refreshed_keys=None,
+    output_image_dir=None,
+    output_rel_prefix=HTML_LOCAL_IMAGE_DIRNAME,
+):
+    """HTML表示に必要なカード画像・リプレイ用アート画像をローカルキャッシュへ同期し、参照パス（相対パスまたは file:// URI）を返す。
+
+    art.hearthstonejson.com はローカルHTML (file://) のように Referer なしで Sec-Fetch-Site: cross-site を
+    送るブラウザリクエストを HTTP 403 で拒否するため、Python 側から事前取得してローカルキャッシュを参照する。
+    output_image_dir が指定された場合は、出力HTML横の img_cache/ へハードリンク（別ドライブ時はコピー）し、
+    OSアカウント名や絶対パスを含まない相対パス（img_cache/...）を返す。
+    """
+    lang = normalize_lang(lang)
+    hs_locale = get_hs_locale(lang)
+    cache_root = _get_image_cache_root(cache_dir)
+
+    norm_card_reqs = []
+    seen_card_reqs = set()
+    for cid, is_hero in (card_requests or ()):
+        if not cid:
+            continue
+        key = (str(cid), bool(is_hero))
+        if key not in seen_card_reqs:
+            seen_card_reqs.add(key)
+            norm_card_reqs.append(key)
+
+    norm_art_cids = []
+    seen_art_cids = set()
+    for cid in (art_card_ids or ()):
+        if not cid:
+            continue
+        scid = str(cid)
+        if scid not in seen_art_cids:
+            seen_art_cids.add(scid)
+            norm_art_cids.append(scid)
+
+    if not norm_card_reqs and not norm_art_cids:
+        return {}, {}
+
+    rel_prefix = (output_rel_prefix or HTML_LOCAL_IMAGE_DIRNAME).strip("/")
+
+    def _finalize_ref(rel_key, local_path):
+        if output_image_dir is not None:
+            dst_path = _image_cache_local_path(output_image_dir, rel_key)
+            if _stage_output_image_file(local_path, dst_path):
+                return f"{rel_prefix}/{rel_key}"
+            return None
+        return pathlib.Path(local_path).resolve().as_uri()
+
+    now = time.time()
+    already_refreshed = refreshed_keys if refreshed_keys is not None else set()
+    clear_missing = bool(refresh_cache and not already_refreshed)
+    missing_map = {} if clear_missing else _load_image_missing_cache(cache_root, now=now)
+    missing_dirty = bool(clear_missing and os.path.isfile(os.path.join(cache_root, "missing_cache.json")))
+
+    if offline:
+        card_ref_map = {}
+        for cid, is_hero in norm_card_reqs:
+            for rel_key, _ in _build_image_candidates(cid, hs_locale, is_hero=is_hero):
+                local_path = _image_cache_local_path(cache_root, rel_key)
+                if _is_cached_image_file_ready(local_path):
+                    ref = _finalize_ref(rel_key, local_path)
+                    if ref:
+                        card_ref_map[(cid, is_hero)] = ref
+                        break
+                elif output_image_dir is not None:
+                    out_local = _image_cache_local_path(output_image_dir, rel_key)
+                    if _is_cached_image_file_ready(out_local):
+                        card_ref_map[(cid, is_hero)] = f"{rel_prefix}/{rel_key}"
+                        break
+        art_ref_map = {}
+        for cid in norm_art_cids:
+            for rel_key, _ in _build_art_candidates(cid):
+                local_path = _image_cache_local_path(cache_root, rel_key)
+                if _is_cached_image_file_ready(local_path):
+                    ref = _finalize_ref(rel_key, local_path)
+                    if ref:
+                        art_ref_map[cid] = ref
+                        break
+                elif output_image_dir is not None:
+                    out_local = _image_cache_local_path(output_image_dir, rel_key)
+                    if _is_cached_image_file_ready(out_local):
+                        art_ref_map[cid] = f"{rel_prefix}/{rel_key}"
+                        break
+        return card_ref_map, art_ref_map
+
+    try:
+        os.makedirs(cache_root, exist_ok=True)
+    except OSError as e:
+        print(f"警告: 画像キャッシュディレクトリを作成できませんでした（{e}）。オンラインURLで出力します。")
+        return {}, {}
+    key_locks = {}
+    state_lock = threading.Lock()
+    stats = {"downloaded": 0, "errors": 0}
+
+    def _get_key_lock(rel_key):
+        with state_lock:
+            lk = key_locks.get(rel_key)
+            if lk is None:
+                lk = threading.Lock()
+                key_locks[rel_key] = lk
+            return lk
+
+    def _ensure_candidate(rel_key, url):
+        nonlocal missing_dirty
+        local_path = _image_cache_local_path(cache_root, rel_key)
+        lk = _get_key_lock(rel_key)
+        with lk:
+            need_force_refresh = refresh_cache and (rel_key not in already_refreshed)
+            if not need_force_refresh:
+                if _is_cached_image_file_ready(local_path):
+                    return local_path
+                with state_lock:
+                    if rel_key in missing_map:
+                        return None
+
+            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+            ext = os.path.splitext(rel_key)[1]
+            try:
+                with urllib.request.urlopen(req, timeout=IMAGE_DOWNLOAD_TIMEOUT) as resp:
+                    data = resp.read()
+                if _is_valid_image_bytes(data, ext) and _save_image_file_atomic(local_path, data):
+                    with state_lock:
+                        if rel_key in missing_map:
+                            missing_map.pop(rel_key, None)
+                            missing_dirty = True
+                        stats["downloaded"] += 1
+                        if refresh_cache:
+                            already_refreshed.add(rel_key)
+                    return local_path
+                with state_lock:
+                    stats["errors"] += 1
+                return local_path if _is_cached_image_file_ready(local_path) else None
+            except urllib.error.HTTPError as e:
+                if e.code == 404:
+                    with state_lock:
+                        missing_map[rel_key] = time.time()
+                        missing_dirty = True
+                        if refresh_cache:
+                            already_refreshed.add(rel_key)
+                    return None
+                with state_lock:
+                    stats["errors"] += 1
+                return local_path if _is_cached_image_file_ready(local_path) else None
+            except Exception:
+                with state_lock:
+                    stats["errors"] += 1
+                return local_path if _is_cached_image_file_ready(local_path) else None
+
+    def _resolve_card(item):
+        cid, is_hero = item
+        for rel_key, url in _build_image_candidates(cid, hs_locale, is_hero=is_hero):
+            local_path = _ensure_candidate(rel_key, url)
+            if local_path:
+                return (item, (rel_key, local_path))
+        return (item, None)
+
+    def _resolve_art(cid):
+        for rel_key, url in _build_art_candidates(cid):
+            local_path = _ensure_candidate(rel_key, url)
+            if local_path:
+                return (cid, (rel_key, local_path))
+        return (cid, None)
+
+    # キャッシュ済みでネットワーク不要な項目を先に解決し、未取得のみ並列ダウンロードする
+    card_resolved = {}
+    pending_cards = []
+    for item in norm_card_reqs:
+        cid, is_hero = item
+        found = None
+        needs_fetch = False
+        for rel_key, _ in _build_image_candidates(cid, hs_locale, is_hero=is_hero):
+            if refresh_cache and (rel_key not in already_refreshed):
+                needs_fetch = True
+                break
+            local_path = _image_cache_local_path(cache_root, rel_key)
+            if _is_cached_image_file_ready(local_path):
+                found = (rel_key, local_path)
+                break
+            if rel_key not in missing_map:
+                needs_fetch = True
+                break
+        if found:
+            card_resolved[item] = found
+        elif needs_fetch:
+            pending_cards.append(item)
+
+    art_resolved = {}
+    pending_arts = []
+    for cid in norm_art_cids:
+        found = None
+        needs_fetch = False
+        for rel_key, _ in _build_art_candidates(cid):
+            if refresh_cache and (rel_key not in already_refreshed):
+                needs_fetch = True
+                break
+            local_path = _image_cache_local_path(cache_root, rel_key)
+            if _is_cached_image_file_ready(local_path):
+                found = (rel_key, local_path)
+                break
+            if rel_key not in missing_map:
+                needs_fetch = True
+                break
+        if found:
+            art_resolved[cid] = found
+        elif needs_fetch:
+            pending_arts.append(cid)
+
+    total_pending = len(pending_cards) + len(pending_arts)
+    if total_pending > 0:
+        workers = max(1, min(max_workers, total_pending))
+        with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as executor:
+            card_futs = [executor.submit(_resolve_card, item) for item in pending_cards]
+            art_futs = [executor.submit(_resolve_art, cid) for cid in pending_arts]
+            for fut in concurrent.futures.as_completed(card_futs):
+                item, res = fut.result()
+                if res:
+                    card_resolved[item] = res
+            for fut in concurrent.futures.as_completed(art_futs):
+                cid, res = fut.result()
+                if res:
+                    art_resolved[cid] = res
+
+    if missing_dirty:
+        _save_image_missing_cache(cache_root, missing_map)
+
+    card_ref_map = {}
+    for item, (rel_key, local_path) in card_resolved.items():
+        ref = _finalize_ref(rel_key, local_path)
+        if ref:
+            card_ref_map[item] = ref
+
+    art_ref_map = {}
+    for cid, (rel_key, local_path) in art_resolved.items():
+        ref = _finalize_ref(rel_key, local_path)
+        if ref:
+            art_ref_map[cid] = ref
+
+    if stats["downloaded"] > 0:
+        print(
+            f"カード画像をローカルキャッシュに保存しました: 新規 {stats['downloaded']} 枚"
+            f"（{os.path.abspath(cache_root)}）"
+        )
+    elif stats["errors"] > 0 and len(card_ref_map) < len(norm_card_reqs):
+        print(
+            f"警告: 一部のカード画像の取得に失敗しました（取得済み {len(card_ref_map)}/{len(norm_card_reqs)} 枚）。"
+        )
+
+    return card_ref_map, art_ref_map
+
+
+def _collect_replay_art_cids(combat_replays_map):
+    """戦闘リプレイデータ内で参照される全ヒーロー・ミニオンの CardID を収集する"""
+    cids = set()
+    if not combat_replays_map:
+        return cids
+    for rep in combat_replays_map.values():
+        if not isinstance(rep, dict):
+            continue
+        for hk in ("myHero", "oppHero", "my_hero", "opp_hero"):
+            hero = rep.get(hk)
+            if isinstance(hero, dict) and hero.get("cid"):
+                cids.add(hero["cid"])
+        for step in rep.get("steps") or ():
+            if not isinstance(step, dict):
+                continue
+            for bk in ("my", "opp", "myBefore", "oppBefore", "myAfter", "oppAfter", "my_board", "opp_board"):
+                for m in step.get(bk) or ():
+                    if isinstance(m, dict) and m.get("cid"):
+                        cids.add(m["cid"])
+    return cids
+
+
 def _collect_power_logs_in_dir(base_dir):
     """指定ディレクトリ（Logs または Hearthstone インストール先）配下の Power.log 一覧を収集する"""
     if not base_dir:
@@ -1222,6 +1702,7 @@ def parse_power_log(log_path, start_offset=0, end_offset=None):
                 "venomous": 0,
                 "windfury": 0,
                 "stealth": 0,
+                "resilient": 0,
                 "player_id": "",
                 "tech_level": 1,
                 "place": 0,
@@ -1309,6 +1790,8 @@ def parse_power_log(log_path, start_offset=0, end_offset=None):
             ent["windfury"] = safe_int(value, ent["windfury"])
         elif tag == "STEALTH":
             ent["stealth"] = safe_int(value, ent["stealth"])
+        elif tag == "KEYWORD_RESILIENT":
+            ent["resilient"] = safe_int(value, ent["resilient"])
         elif tag == "TAG_SCRIPT_DATA_NUM_1":
             ent["script_num_1"] = safe_int(value, ent["script_num_1"])
         elif tag == "TAG_SCRIPT_DATA_NUM_2":
@@ -1436,6 +1919,7 @@ def parse_power_log(log_path, start_offset=0, end_offset=None):
             "poisonous": bool(ent["poisonous"]),
             "venomous": bool(ent["venomous"]),
             "windfury": bool(ent["windfury"]),
+            "resilient": bool(ent["resilient"]),
             "dark_gifts": collect_dark_gifts_for_entity(ent),
         }
 
@@ -1456,6 +1940,7 @@ def parse_power_log(log_path, start_offset=0, end_offset=None):
             "vn": 1 if ent["venomous"] else 0,
             "wf": 1 if ent["windfury"] else 0,
             "st": 1 if ent["stealth"] else 0,
+            "rs": 1 if ent["resilient"] else 0,
         }
 
     def snap_replay_boards():
@@ -2840,6 +3325,12 @@ COMBAT_REPLAY_CSS = r"""
   filter: brightness(0.62) saturate(0.75);
 }
 
+/* 強靭 (Resilient): Warm bronze armor border accent */
+.rcard.has-resilient:not(.golden):not(.has-taunt) {
+  border-color: #d97706;
+  box-shadow: 0 0 10px rgba(217, 119, 6, 0.32);
+}
+
 /* Combat action highlights (override border/glow while active) */
 .rcard.is-attacker {
   border-color: #4ec3ff !important;
@@ -2911,6 +3402,7 @@ COMBAT_REPLAY_CSS = r"""
 .rkw-venom  { background: #65a30d; color: #ffffff; border: 1px solid #bef264; }
 .rkw-wf     { background: #0d9488; color: #ffffff; border: 1px solid #5eead4; }
 .rkw-stealth{ background: #4f46e5; color: #ffffff; border: 1px solid #a5b4fc; }
+.rkw-resilient{ background: #c2410c; color: #ffffff; border: 1px solid #fdba74; }
 .rkw-new    { animation: replay-pop 0.4s ease; box-shadow: 0 0 10px rgba(255, 255, 255, 0.85); }
 
 .rcard-stats {
@@ -3045,6 +3537,7 @@ COMBAT_REPLAY_JS = r"""
     { key: 'vn', label: tr.kw_venom || 'Venomous',   icon: '🧪', cls: 'rkw-venom' },
     { key: 'wf', label: tr.kw_wf || 'Windfury',      icon: '💨', cls: 'rkw-wf' },
     { key: 'st', label: tr.kw_stealth || 'Stealth',  icon: '👁', cls: 'rkw-stealth' },
+    { key: 'rs', label: tr.kw_resilient || 'Resilient', icon: '🪨', cls: 'rkw-resilient' },
   ];
 
   let currentKey = null;
@@ -3061,10 +3554,30 @@ COMBAT_REPLAY_JS = r"""
   function esc(s) {
     return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
-  function artUrl(cid) {
+  function onlineArtUrl(cid) {
     const base = (typeof ART_BASE !== 'undefined') ? ART_BASE : 'https://art.hearthstonejson.com/v1/256x';
     return cid ? base + '/' + encodeURIComponent(cid) + '.jpg' : '';
   }
+  function artUrl(cid) {
+    if (!cid) return '';
+    if (typeof LOCAL_ART_MAP !== 'undefined' && LOCAL_ART_MAP && LOCAL_ART_MAP[cid]) {
+      return LOCAL_ART_MAP[cid];
+    }
+    return onlineArtUrl(cid);
+  }
+  window._rpArtErr = function(img, mode) {
+    if (!img.dataset.artFb) {
+      img.dataset.artFb = '1';
+      const fallback = onlineArtUrl(img.dataset.artCid || '');
+      if (fallback && img.getAttribute('src') !== fallback) {
+        img.src = fallback;
+        return;
+      }
+    }
+    img.onerror = null;
+    if (mode === 'hero') img.style.visibility = 'hidden';
+    else img.style.opacity = 0.2;
+  };
 
   function renderHeroStrip(el, hero, roleLabel, dmgBurst) {
     if (!hero) {
@@ -3079,7 +3592,7 @@ COMBAT_REPLAY_JS = r"""
     el.classList.toggle('hero-hit', !!dmgBurst);
     el.innerHTML =
       '<div class="replay-hero-left">' +
-        '<img class="replay-hero-avatar" src="' + artUrl(hero.cid) + '" alt="' + esc(hero.name) + '" onerror="this.style.visibility=\'hidden\'">' +
+        '<img class="replay-hero-avatar" src="' + esc(artUrl(hero.cid)) + '" data-art-cid="' + esc(hero.cid) + '" alt="' + esc(hero.name) + '" onerror="window._rpArtErr(this,\'hero\')">' +
         '<div class="replay-hero-meta">' +
           '<span class="replay-hero-role">' + esc(roleLabel) + '</span>' +
           '<span class="replay-hero-name">' + esc(hero.name) + '</span>' +
@@ -3097,6 +3610,7 @@ COMBAT_REPLAY_JS = r"""
     if (m.ds) cls.push('has-ds');
     if (m.rb) cls.push('has-reborn');
     if (m.st) cls.push('has-stealth');
+    if (m.rs) cls.push('has-resilient');
     if (opts.attacker) cls.push('is-attacker');
     if (opts.defender) cls.push('is-defender');
     if (opts.cleaved) cls.push('is-cleaved');
@@ -3141,7 +3655,7 @@ COMBAT_REPLAY_JS = r"""
     div.innerHTML =
       tauntCrest +
       '<div class="rcard-art-wrap">' +
-        '<img class="rcard-art" src="' + artUrl(m.cid) + '" alt="' + esc(m.name) + '" onerror="this.style.opacity=0.2">' +
+        '<img class="rcard-art" src="' + esc(artUrl(m.cid)) + '" data-art-cid="' + esc(m.cid) + '" alt="' + esc(m.name) + '" onerror="window._rpArtErr(this,\'minion\')">' +
       '</div>' +
       '<div class="rcard-name">' + esc(m.name) + '</div>' +
       '<div class="rcard-kw-bar">' + pillHtmls.join('') + '</div>' +
@@ -3544,7 +4058,18 @@ def localize_combat_replay(replay, game_idx, turn_num, by_card_id, fallback_unkn
     }
 
 
-def generate_html(games, output_path, card_catalog=None, game_numbers=None, lang="ja"):
+def generate_html(
+    games,
+    output_path,
+    card_catalog=None,
+    game_numbers=None,
+    lang="ja",
+    use_local_images=True,
+    image_cache_dir=None,
+    refresh_cache=False,
+    offline=False,
+    refreshed_image_keys=None,
+):
     """リロールごとの酒場・所持金・グレード・悪夢の恵み・盤面/手札・戦闘結果・ロビー情報をHTML出力する"""
     lang = normalize_lang(lang)
     tr = I18N[lang]
@@ -3552,7 +4077,11 @@ def generate_html(games, output_path, card_catalog=None, game_numbers=None, lang
     tribe_labels = BG_TRIBE_LABELS_BY_LANG[lang]
     discover_source_labels = DISCOVER_SOURCE_LABELS_BY_LANG[lang]
     if card_catalog is None:
-        card_catalog = fetch_card_catalog(lang=lang)
+        card_catalog = fetch_card_catalog(
+            lang=lang,
+            refresh_cache=refresh_cache,
+            offline=offline,
+        )
     if game_numbers is None:
         game_numbers = list(range(1, len(games) + 1))
     dark_gift_db = card_catalog.get("dark_gifts", {})
@@ -3561,6 +4090,7 @@ def generate_html(games, output_path, card_catalog=None, game_numbers=None, lang
     bgs_base = f"https://art.hearthstonejson.com/v1/bgs/latest/{hs_locale}/256x"
     render_base = f"https://art.hearthstonejson.com/v1/render/latest/{hs_locale}/256x"
     used_card_ids = set()
+    requested_images = set()
     combat_replays_map = {}
 
     def resolve_card_entry(card_id):
@@ -3572,6 +4102,7 @@ def generate_html(games, output_path, card_catalog=None, game_numbers=None, lang
     def build_img_tag(card_id, css_class="", alt=None, lazy=True, is_hero=False):
         if card_id:
             used_card_ids.add(card_id)
+            requested_images.add((card_id, bool(is_hero)))
         safe_cid = html.escape(card_id)
         card_name = resolve_card_name(card_id)
         alt_text = alt if alt is not None else (card_name or card_id)
@@ -3583,12 +4114,13 @@ def generate_html(games, output_path, card_catalog=None, game_numbers=None, lang
             title_text = card_id
         safe_alt = html.escape(alt_text)
         safe_title = html.escape(title_text)
-        primary = f"{render_base}/{safe_cid}.png" if is_hero else f"{bgs_base}/{safe_cid}.png"
+        hero_flag = "1" if is_hero else "0"
+        src_placeholder = f"\x00BG_IMG_SRC:{hero_flag}:{card_id}\x00" if card_id else ""
         class_attr = f" class='{css_class}'" if css_class else ""
         hero_attr = " data-hero='1'" if is_hero else ""
         lazy_attr = " loading='lazy'" if lazy else ""
         return (
-            f"<img{class_attr} src='{primary}' data-cid='{safe_cid}'{hero_attr} "
+            f"<img{class_attr} src='{src_placeholder}' data-cid='{safe_cid}'{hero_attr} "
             f"onerror='fallbackImg(this)' alt='{safe_alt}' title='{safe_title}'{lazy_attr}>"
         )
 
@@ -3767,6 +4299,8 @@ def generate_html(games, output_path, card_catalog=None, game_numbers=None, lang
             parts.append(f"<span class='kw-tag kw-poison'>{html.escape(tr['kw_venom'])}</span>")
         if m["windfury"]:
             parts.append(f"<span class='kw-tag kw-wf'>{html.escape(tr['kw_wf'])}</span>")
+        if m.get("resilient"):
+            parts.append(f"<span class='kw-tag kw-resilient'>{html.escape(tr['kw_resilient'])}</span>")
         if not parts:
             return ""
         return f"<div class='kw-row'>{''.join(parts)}</div>"
@@ -3987,6 +4521,7 @@ def generate_html(games, output_path, card_catalog=None, game_numbers=None, lang
         "  .kw-reborn { background: #2f89c5; color: #fff; }",
         "  .kw-poison { background: #2e8b57; color: #fff; }",
         "  .kw-wf { background: #4fa3a5; color: #fff; }",
+        "  .kw-resilient { background: #b45309; color: #fff; }",
         "  .empty-note { color: #6c7586; font-size: 0.85em; padding-top: 10px; }",
         "  .zoomable-img { cursor: zoom-in; transition: transform 0.12s ease; }",
         "  .zoomable-img:hover { transform: scale(1.08); }",
@@ -4049,17 +4584,21 @@ def generate_html(games, output_path, card_catalog=None, game_numbers=None, lang
         f"const BGS_BASE = 'https://art.hearthstonejson.com/v1/bgs/latest/{hs_locale}/256x';",
         f"const RENDER_BASE = 'https://art.hearthstonejson.com/v1/render/latest/{hs_locale}/256x';",
         "const ART_BASE = 'https://art.hearthstonejson.com/v1/256x';",
+        "const LOCAL_ART_MAP = \x00BG_LOCAL_ART_MAP\x00;",
         "function fallbackImg(img) {",
         "  if (!img.dataset.fbInit) {",
         "    const cid = img.dataset.cid || '';",
         "    const isHero = img.dataset.hero === '1';",
-        "    const cands = isHero",
-        "      ? [`${BGS_BASE}/${cid}.png`, `${ART_BASE}/${cid}.jpg`]",
+        "    const onlineCands = isHero",
+        "      ? [`${RENDER_BASE}/${cid}.png`, `${BGS_BASE}/${cid}.png`, `${ART_BASE}/${cid}.jpg`]",
         "      : [",
+        "          `${BGS_BASE}/${cid}.png`,",
         "          `${RENDER_BASE}/${cid}.png`,",
         "          ...(cid.endsWith('_G') ? [`${BGS_BASE}/${cid.slice(0, -2)}.png`] : []),",
         "          `${ART_BASE}/${cid}.jpg`,",
         "        ];",
+        "    const curSrc = img.getAttribute('src') || '';",
+        "    const cands = onlineCands.filter(u => u !== curSrc);",
         "    img.dataset.fallbacks = cands.join('|');",
         "    img.dataset.fbInit = '1';",
         "  }",
@@ -4100,7 +4639,7 @@ def generate_html(games, output_path, card_catalog=None, game_numbers=None, lang
         "  const modalImg = document.getElementById('card-modal-img');",
         "  const extra = document.getElementById('card-modal-extra');",
         "  const baseSrc = img.currentSrc || img.src;",
-        "  const hiRes = baseSrc.replace('/256x/', '/512x/');",
+        "  const hiRes = /^https?:\\/\\//.test(baseSrc) ? baseSrc.replace('/256x/', '/512x/') : baseSrc;",
         "  modalImg.onerror = function() { modalImg.onerror = null; modalImg.src = baseSrc; };",
         "  modalImg.src = hiRes;",
         "  modalImg.alt = img.alt || '';",
@@ -5004,6 +5543,7 @@ def generate_html(games, output_path, card_catalog=None, game_numbers=None, lang
             "kw_venom": tr["kw_venom"],
             "kw_wf": tr["kw_wf"],
             "kw_stealth": tr["kw_stealth"],
+            "kw_resilient": tr["kw_resilient"],
             "combat_win": tr["combat_win"],
             "combat_loss": tr["combat_loss"],
             "combat_tie": tr["combat_tie"],
@@ -5114,8 +5654,41 @@ def generate_html(games, output_path, card_catalog=None, game_numbers=None, lang
     ])
 
     ensure_parent_dir(output_path)
+
+    local_card_refs = {}
+    local_art_refs = {}
+    if use_local_images:
+        replay_art_cids = _collect_replay_art_cids(combat_replays_map)
+        out_dir = os.path.dirname(os.path.abspath(output_path))
+        output_img_dir = os.path.join(out_dir, HTML_LOCAL_IMAGE_DIRNAME)
+        local_card_refs, local_art_refs = sync_card_image_cache(
+            requested_images,
+            art_card_ids=replay_art_cids,
+            lang=lang,
+            cache_dir=image_cache_dir,
+            refresh_cache=refresh_cache,
+            offline=offline,
+            refreshed_keys=refreshed_image_keys,
+            output_image_dir=output_img_dir,
+            output_rel_prefix=HTML_LOCAL_IMAGE_DIRNAME,
+        )
+
+    def _replace_img_src(match):
+        is_hero = match.group(1) == "1"
+        cid = match.group(2)
+        local_ref = local_card_refs.get((cid, is_hero))
+        if local_ref:
+            return html.escape(local_ref)
+        safe_cid = html.escape(cid)
+        return f"{render_base}/{safe_cid}.png" if is_hero else f"{bgs_base}/{safe_cid}.png"
+
+    safe_local_art_json = json.dumps(local_art_refs, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+    full_html = "\n".join(html_parts)
+    full_html = full_html.replace("\x00BG_LOCAL_ART_MAP\x00", safe_local_art_json, 1)
+    full_html = re.sub(r"\x00BG_IMG_SRC:([01]):([^\x00]+)\x00", _replace_img_src, full_html)
+
     with open(output_path, "w", encoding="utf-8") as f:
-        f.write("\n".join(html_parts))
+        f.write(full_html)
 
 
 RELATED_CARD_INCLUDE_TYPES = {
@@ -5321,6 +5894,8 @@ def generate_ai_text(games, output_path, card_catalog=None, game_numbers=None, l
             kws.append(tr["kw_venom"])
         if m.get("windfury"):
             kws.append(tr["kw_wf"])
+        if m.get("resilient"):
+            kws.append(tr["kw_resilient"])
         kw_s = f"[{'/'.join(kws)}]" if kws else ""
         dg_s = fmt_dg_names(m.get("dark_gifts", []), with_desc=False)
         dg_part = f"{{{dg_s}}}" if dg_s else ""
@@ -6109,6 +6684,11 @@ def emit_watched_game(
     emit_ai=False,
     ai_only=False,
     timestamp=None,
+    use_local_images=True,
+    image_cache_dir=None,
+    refresh_cache=False,
+    offline=False,
+    refreshed_image_keys=None,
 ):
     """完了を検知した1試合分のみを解析してHTML/AIテキストを出力する"""
     parsed_games = parse_power_log(
@@ -6135,6 +6715,11 @@ def emit_watched_game(
             card_catalog=card_catalog,
             game_numbers=[game_idx],
             lang=lang,
+            use_local_images=use_local_images,
+            image_cache_dir=image_cache_dir,
+            refresh_cache=refresh_cache,
+            offline=offline,
+            refreshed_image_keys=refreshed_image_keys,
         )
         size_kb = os.path.getsize(html_path) / 1024
         _log_watch(
@@ -6173,6 +6758,8 @@ def watch_power_log(
     card_catalog=None,
     refresh_cache=False,
     offline=False,
+    online_images=False,
+    image_cache_dir=None,
     fallback_grace_seconds=8.0,
     max_cycles=None,
     sleep_fn=time.sleep,
@@ -6209,6 +6796,7 @@ def watch_power_log(
 
     watcher = None
     pending_opens = []
+    refreshed_image_keys = set()
 
     def _flush_pending_opens(cur_now):
         remaining = []
@@ -6240,6 +6828,11 @@ def watch_power_log(
                     emit_html=emit_html,
                     emit_ai=emit_ai,
                     ai_only=ai_only,
+                    use_local_images=not online_images,
+                    image_cache_dir=image_cache_dir,
+                    refresh_cache=refresh_cache,
+                    offline=offline,
+                    refreshed_image_keys=refreshed_image_keys,
                 )
             except OSError as exc:
                 entry["emitted"] = False
@@ -6380,12 +6973,17 @@ def main(argv=None):
     parser.add_argument(
         "--refresh-cache",
         action="store_true",
-        help="ローカルキャッシュを無視して HearthstoneJSON から最新カードマスタを再取得する",
+        help="ローカルキャッシュを無視して HearthstoneJSON から最新カードマスタ・カード画像を再取得する",
     )
     parser.add_argument(
         "--offline",
         action="store_true",
         help="ネットワークアクセスを行わず、ローカルキャッシュ（未取得時は CardID）のみ使用する",
+    )
+    parser.add_argument(
+        "--online-images",
+        action="store_true",
+        help="ローカル画像キャッシュを使わず、従来のオンラインURL（HearthstoneJSON）のみをHTMLに出力する（Web公開向け）",
     )
     parser.add_argument(
         "-w",
@@ -6468,6 +7066,7 @@ def main(argv=None):
             include_existing=args.include_existing,
             refresh_cache=args.refresh_cache,
             offline=args.offline,
+            online_images=args.online_images,
         )
         return
 
@@ -6513,6 +7112,7 @@ def main(argv=None):
     )
 
     generated_html_paths = []
+    refreshed_image_keys = set()
 
     if args.split:
         for game_idx, game in target_pairs:
@@ -6527,6 +7127,10 @@ def main(argv=None):
                     card_catalog=card_catalog,
                     game_numbers=[game_idx],
                     lang=args.lang,
+                    use_local_images=not args.online_images,
+                    refresh_cache=args.refresh_cache,
+                    offline=args.offline,
+                    refreshed_image_keys=refreshed_image_keys,
                 )
                 generated_html_paths.append(out_path)
                 size_kb = os.path.getsize(out_path) / 1024
@@ -6552,6 +7156,10 @@ def main(argv=None):
                 card_catalog=card_catalog,
                 game_numbers=game_nums,
                 lang=args.lang,
+                use_local_images=not args.online_images,
+                refresh_cache=args.refresh_cache,
+                offline=args.offline,
+                refreshed_image_keys=refreshed_image_keys,
             )
             generated_html_paths.append(output_base)
             size_kb = os.path.getsize(output_base) / 1024

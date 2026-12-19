@@ -505,7 +505,7 @@ class TestParserAndGenerators(unittest.TestCase):
         html_out = os.path.join(self.tmp_dir.name, "nested", "en_report.html")
         ai_out = os.path.join(self.tmp_dir.name, "nested", "en_report_ai.md")
 
-        bg_review.generate_html(games, html_out, card_catalog=self.catalog_en, lang="en")
+        bg_review.generate_html(games, html_out, card_catalog=self.catalog_en, lang="en", offline=True)
         bg_review.generate_ai_text(games, ai_out, card_catalog=self.catalog_en, lang="en")
 
         with open(html_out, encoding="utf-8") as f:
@@ -527,7 +527,7 @@ class TestParserAndGenerators(unittest.TestCase):
         html_out = os.path.join(self.tmp_dir.name, "ja_report.html")
         ai_out = os.path.join(self.tmp_dir.name, "ja_report_ai.md")
 
-        bg_review.generate_html(games, html_out, card_catalog=self.catalog_ja, lang="ja")
+        bg_review.generate_html(games, html_out, card_catalog=self.catalog_ja, lang="ja", offline=True)
         bg_review.generate_ai_text(games, ai_out, card_catalog=self.catalog_ja, lang="ja")
 
         with open(html_out, encoding="utf-8") as f:
@@ -987,7 +987,7 @@ class TestRelatedCardCatalog(unittest.TestCase):
         self.assertIn("この対戦中、自分のアンデッドは+2/+2を得る。", ai_text)
         self.assertIn("変身後ヒロパ", ai_text)
 
-        bg_review.generate_html([game], html_path, card_catalog=self.catalog, lang="ja")
+        bg_review.generate_html([game], html_path, card_catalog=self.catalog, lang="ja", offline=True)
         with open(html_path, "r", encoding="utf-8") as f:
             html_text = f.read()
         self.assertIn('"BG37_900"', html_text)
@@ -1153,6 +1153,7 @@ class TestWatchMode(unittest.TestCase):
             interval=1.0,
             include_existing=False,
             card_catalog=self.ja_catalog,
+            offline=True,
             max_cycles=2,
             sleep_fn=fake_sleep,
             open_fn=opened.append,
@@ -1196,6 +1197,7 @@ class TestWatchMode(unittest.TestCase):
             interval=1.0,
             include_existing=False,
             card_catalog=self.ja_catalog,
+            offline=True,
             max_cycles=2,
             sleep_fn=fake_sleep,
             open_fn=opened.append,
@@ -1240,6 +1242,7 @@ class TestWatchMode(unittest.TestCase):
                 interval=1.0,
                 include_existing=False,
                 card_catalog=self.ja_catalog,
+                offline=True,
                 max_cycles=2,
                 sleep_fn=fake_sleep,
                 open_fn=opened.append,
@@ -1271,6 +1274,7 @@ class TestWatchMode(unittest.TestCase):
             interval=5.0,
             include_existing=True,
             card_catalog=self.ja_catalog,
+            offline=True,
             max_cycles=4,
             sleep_fn=fake_sleep,
             open_fn=lambda path: open_events.append((clock["now"], path)),
@@ -1292,13 +1296,15 @@ class TestWatchMode(unittest.TestCase):
             interval=1.0,
             include_existing=True,
             card_catalog=self.ja_catalog,
+            offline=True,
             max_cycles=1,
             sleep_fn=lambda _: None,
             open_fn=opened2.append,
             now_fn=lambda: 100.0,
         )
         self.assertEqual(opened2, [])
-        self.assertEqual(len(os.listdir(out_dir2)), 1)
+        html_files2 = [f for f in os.listdir(out_dir2) if f.endswith(".html")]
+        self.assertEqual(len(html_files2), 1)
 
     def test_watcher_partial_line_and_playstate_fallback(self):
         log_path = os.path.join(self.tmp_dir.name, "Power.log")
@@ -1500,6 +1506,7 @@ class TestWatchMode(unittest.TestCase):
                 interval=1.0,
                 include_existing=False,
                 card_catalog=self.ja_catalog,
+                offline=True,
                 max_cycles=2,
                 sleep_fn=lambda _: None,
                 open_fn=lambda p: opened.append(p),
@@ -1700,13 +1707,14 @@ class TestCombatReplay(unittest.TestCase):
         # HTML generation (JA & EN, plus multi-game key test)
         ja_html_path = os.path.join(self.tmp_dir.name, "replay_ja.html")
         en_html_path = os.path.join(self.tmp_dir.name, "replay_en.html")
-        bg_review.generate_html(games, ja_html_path, card_catalog=self.ja_catalog, lang="ja")
+        bg_review.generate_html(games, ja_html_path, card_catalog=self.ja_catalog, lang="ja", offline=True)
         bg_review.generate_html(
             [games[0], games[0]],
             en_html_path,
             card_catalog=self.en_catalog,
             game_numbers=[1, 2],
             lang="en",
+            offline=True,
         )
 
         with open(ja_html_path, encoding="utf-8") as f:
@@ -1850,8 +1858,8 @@ class TestTavernBuffDisplay(unittest.TestCase):
         # HTML (JA & EN)
         ja_html = os.path.join(self.tmp_dir.name, "buff_ja.html")
         en_html = os.path.join(self.tmp_dir.name, "buff_en.html")
-        bg_review.generate_html(games, ja_html, card_catalog=self.ja_catalog, lang="ja")
-        bg_review.generate_html(games, en_html, card_catalog=self.en_catalog, lang="en")
+        bg_review.generate_html(games, ja_html, card_catalog=self.ja_catalog, lang="ja", offline=True)
+        bg_review.generate_html(games, en_html, card_catalog=self.en_catalog, lang="en", offline=True)
 
         with open(ja_html, encoding="utf-8") as f:
             ja_doc = f.read()
@@ -1876,6 +1884,407 @@ class TestTavernBuffDisplay(unittest.TestCase):
             ai_doc = f.read()
         self.assertNotIn("酒場バフ", ai_doc)
         self.assertNotIn("酒場呪文バフ", ai_doc)
+
+
+FAKE_PNG_BYTES = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
+FAKE_JPG_BYTES = b"\xff\xd8\xff\xe0" + b"\x00" * 32
+
+
+class TestImageCache(unittest.TestCase):
+    def setUp(self):
+        self.tmp_dir = tempfile.TemporaryDirectory()
+        self.cache_dir = os.path.join(self.tmp_dir.name, "cache")
+        self.log_path = os.path.join(self.tmp_dir.name, "Power.log")
+        with open(self.log_path, "w", encoding="utf-8", newline="\n") as f:
+            f.write(build_synthetic_power_log())
+        self.catalog_ja = bg_review._build_catalog_from_cards(SAMPLE_RAW_CARDS_JA, lang="ja")
+
+    def tearDown(self):
+        self.tmp_dir.cleanup()
+
+    def test_sync_image_cache_download_fallback_and_reuse(self):
+        calls = []
+
+        def fake_urlopen(req, timeout=10):
+            url = req.full_url if hasattr(req, "full_url") else str(req)
+            calls.append(url)
+            if url.endswith("/bgs/latest/jaJP/256x/BG_Minion_01.png"):
+                return _FakeHTTPResponse(FAKE_PNG_BYTES)
+            if url.endswith("/bgs/latest/jaJP/256x/BG_Minion_01_G.png"):
+                raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)
+            if url.endswith("/render/latest/jaJP/256x/BG_Minion_01_G.png"):
+                raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)
+            if url.endswith("/render/latest/jaJP/256x/BG37_HERO_300.png"):
+                raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)
+            if url.endswith("/bgs/latest/jaJP/256x/BG37_HERO_300.png"):
+                raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)
+            if url.endswith("/v1/256x/BG37_HERO_300.jpg"):
+                return _FakeHTTPResponse(FAKE_JPG_BYTES)
+            if url.endswith("/v1/256x/BG_Minion_01.jpg"):
+                return _FakeHTTPResponse(FAKE_JPG_BYTES)
+            raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)
+
+        card_reqs = [
+            ("BG_Minion_01", False),
+            ("BG_Minion_01_G", False),
+            ("BG37_HERO_300", True),
+        ]
+        art_cids = ["BG_Minion_01", "BG37_HERO_300"]
+
+        with mock.patch("urllib.request.urlopen", side_effect=fake_urlopen):
+            card_uris, art_uris = bg_review.sync_card_image_cache(
+                card_reqs,
+                art_card_ids=art_cids,
+                lang="ja",
+                cache_dir=self.cache_dir,
+            )
+
+        self.assertTrue(card_uris[("BG_Minion_01", False)].startswith("file:///"))
+        self.assertTrue(card_uris[("BG_Minion_01", False)].endswith("/BG_Minion_01.png"))
+        # _G 404 falls back to non-golden bgs PNG
+        self.assertEqual(card_uris[("BG_Minion_01_G", False)], card_uris[("BG_Minion_01", False)])
+        # Hero render+bgs 404 falls back to art JPG
+        self.assertTrue(card_uris[("BG37_HERO_300", True)].endswith("/BG37_HERO_300.jpg"))
+        self.assertTrue(art_uris["BG_Minion_01"].endswith("/BG_Minion_01.jpg"))
+        self.assertTrue(art_uris["BG37_HERO_300"].endswith("/BG37_HERO_300.jpg"))
+        first_call_count = len(calls)
+        self.assertGreater(first_call_count, 0)
+
+        # Second run reuses both cached files and 404 negative cache -> 0 network calls
+        calls.clear()
+        with mock.patch("urllib.request.urlopen", side_effect=fake_urlopen):
+            card_uris2, art_uris2 = bg_review.sync_card_image_cache(
+                card_reqs,
+                art_card_ids=art_cids,
+                lang="ja",
+                cache_dir=self.cache_dir,
+            )
+        self.assertEqual(calls, [])
+        self.assertEqual(card_uris2, card_uris)
+        self.assertEqual(art_uris2, art_uris)
+
+        # Offline mode uses cached images with zero network calls
+        with mock.patch("urllib.request.urlopen", side_effect=AssertionError("offline must not fetch")):
+            card_uris_off, art_uris_off = bg_review.sync_card_image_cache(
+                card_reqs + [("BG_Uncached_999", False)],
+                art_card_ids=art_cids + ["BG_Uncached_999"],
+                lang="ja",
+                cache_dir=self.cache_dir,
+                offline=True,
+            )
+        self.assertEqual(card_uris_off[("BG_Minion_01", False)], card_uris[("BG_Minion_01", False)])
+        self.assertNotIn(("BG_Uncached_999", False), card_uris_off)
+        self.assertNotIn("BG_Uncached_999", art_uris_off)
+
+        # refresh_cache=True re-fetches even cached & previously-404 entries
+        calls.clear()
+        with mock.patch("urllib.request.urlopen", side_effect=fake_urlopen):
+            bg_review.sync_card_image_cache(
+                [("BG37_HERO_300", True)],
+                lang="ja",
+                cache_dir=self.cache_dir,
+                refresh_cache=True,
+            )
+        self.assertTrue(any(u.endswith("/render/latest/jaJP/256x/BG37_HERO_300.png") for u in calls))
+        self.assertTrue(any(u.endswith("/v1/256x/BG37_HERO_300.jpg") for u in calls))
+
+    def test_sync_image_cache_rejects_invalid_image_payload(self):
+        def fake_html_200(req, timeout=10):
+            return _FakeHTTPResponse(b"<html><body>Error page</body></html>")
+
+        with mock.patch("urllib.request.urlopen", side_effect=fake_html_200):
+            card_uris, _ = bg_review.sync_card_image_cache(
+                [("BG_Minion_01", False)],
+                lang="ja",
+                cache_dir=self.cache_dir,
+            )
+        self.assertEqual(card_uris, {})
+
+    def test_generate_html_local_cache_and_online_images_mode(self):
+        games = bg_review.parse_power_log(self.log_path)
+        local_html = os.path.join(self.tmp_dir.name, "local.html")
+        online_html = os.path.join(self.tmp_dir.name, "online.html")
+
+        def fake_urlopen(req, timeout=10):
+            url = req.full_url if hasattr(req, "full_url") else str(req)
+            if url.endswith(".jpg"):
+                return _FakeHTTPResponse(FAKE_JPG_BYTES)
+            return _FakeHTTPResponse(FAKE_PNG_BYTES)
+
+        with mock.patch("urllib.request.urlopen", side_effect=fake_urlopen):
+            bg_review.generate_html(
+                games,
+                local_html,
+                card_catalog=self.catalog_ja,
+                lang="ja",
+                use_local_images=True,
+                image_cache_dir=self.cache_dir,
+            )
+
+        with open(local_html, encoding="utf-8") as f:
+            local_doc = f.read()
+        self.assertIn("src='img_cache/", local_doc)
+        self.assertIn("img_cache/bgs/jaJP/256x/BG_Minion_01.png", local_doc)
+        self.assertTrue(
+            os.path.isfile(os.path.join(self.tmp_dir.name, "img_cache", "bgs", "jaJP", "256x", "BG_Minion_01.png"))
+        )
+        # Never leak OS username or absolute file:/// paths into generated HTML
+        self.assertNotIn("file:///", local_doc)
+        home_norm = os.path.expanduser("~").replace("\\", "/")
+        self.assertNotIn(home_norm, local_doc)
+        self.assertNotIn("\x00BG_IMG_SRC", local_doc)
+        self.assertNotIn("\x00BG_LOCAL_ART_MAP", local_doc)
+        # Fallback JS still includes primary online URLs when local relative file is unavailable (e.g. Web hosting)
+        self.assertIn("`${RENDER_BASE}/${cid}.png`, `${BGS_BASE}/${cid}.png`", local_doc)
+        self.assertIn("`${BGS_BASE}/${cid}.png`,", local_doc)
+
+        # --online-images / use_local_images=False must never write img_cache/ or file:/// paths or download
+        with mock.patch("urllib.request.urlopen", side_effect=AssertionError("online-images must not download")):
+            bg_review.generate_html(
+                games,
+                online_html,
+                card_catalog=self.catalog_ja,
+                lang="ja",
+                use_local_images=False,
+                image_cache_dir=self.cache_dir,
+            )
+        with open(online_html, encoding="utf-8") as f:
+            online_doc = f.read()
+        self.assertNotIn("file:///", online_doc)
+        self.assertNotIn("img_cache/", online_doc)
+        self.assertIn("https://art.hearthstonejson.com/v1/bgs/latest/jaJP/256x/BG_Minion_01.png", online_doc)
+        self.assertIn("const LOCAL_ART_MAP = {};", online_doc)
+
+    def test_cli_online_images_flag_passed_to_watch_and_oneshot(self):
+        with mock.patch.object(bg_review, "watch_power_log") as m_watch:
+            bg_review.main(["--watch", "--online-images", "--offline"])
+            self.assertTrue(m_watch.call_args.kwargs["online_images"])
+
+        out_html = os.path.join(self.tmp_dir.name, "cli_online.html")
+        with mock.patch.object(bg_review, "fetch_card_catalog", return_value=self.catalog_ja):
+            bg_review.main(["--log", self.log_path, "--online-images", "--offline", "-o", out_html])
+        with open(out_html, encoding="utf-8") as f:
+            doc = f.read()
+        self.assertNotIn("file:///", doc)
+        self.assertIn("https://art.hearthstonejson.com/v1/bgs/latest/jaJP/256x/BG_Minion_01.png", doc)
+
+    def test_combat_replay_local_art_map_populated(self):
+        # _collect_replay_art_cids collects myHero/oppHero and all step board keys (my/opp/myBefore/oppBefore/myAfter/oppAfter)
+        replay_map = {
+            "1-1": {
+                "myHero": {"cid": "TB_BaconShop_HERO_43", "name": "ブラン", "hp": 30, "armor": 0},
+                "oppHero": {"cid": "BG28_HERO_801", "name": "ホリ＝デイ", "hp": 30, "armor": 0},
+                "steps": [
+                    {
+                        "kind": "start",
+                        "my": [{"id": "1", "cid": "BG_Minion_01"}],
+                        "opp": [{"id": "2", "cid": "BG_Minion_02"}],
+                    },
+                    {
+                        "kind": "attack",
+                        "myBefore": [{"id": "1", "cid": "BG_Minion_01"}],
+                        "oppBefore": [{"id": "2", "cid": "BG_Minion_02"}],
+                        "myAfter": [{"id": "1", "cid": "BG_Minion_01"}],
+                        "oppAfter": [{"id": "3", "cid": "BG_Minion_03"}],
+                    },
+                ],
+            }
+        }
+        collected = bg_review._collect_replay_art_cids(replay_map)
+        self.assertEqual(
+            collected,
+            {"TB_BaconShop_HERO_43", "BG28_HERO_801", "BG_Minion_01", "BG_Minion_02", "BG_Minion_03"},
+        )
+
+        # End-to-end HTML generation populates LOCAL_ART_MAP with file:/// URIs for combat replay
+        replay_test = TestCombatReplay()
+        replay_log_path = os.path.join(self.tmp_dir.name, "replay_art.log")
+        with open(replay_log_path, "w", encoding="utf-8", newline="\n") as f:
+            f.write(replay_test._build_combat_replay_log())
+        games = bg_review.parse_power_log(replay_log_path)
+        out_html = os.path.join(self.tmp_dir.name, "replay_art.html")
+
+        def fake_urlopen(req, timeout=10):
+            url = req.full_url if hasattr(req, "full_url") else str(req)
+            if url.endswith(".jpg"):
+                return _FakeHTTPResponse(FAKE_JPG_BYTES)
+            return _FakeHTTPResponse(FAKE_PNG_BYTES)
+
+        with mock.patch("urllib.request.urlopen", side_effect=fake_urlopen):
+            bg_review.generate_html(
+                games,
+                out_html,
+                card_catalog=self.catalog_ja,
+                lang="ja",
+                use_local_images=True,
+                image_cache_dir=self.cache_dir,
+            )
+
+        with open(out_html, encoding="utf-8") as f:
+            doc = f.read()
+        self.assertNotIn("file:///", doc)
+        m = bg_review.re.search(r"const LOCAL_ART_MAP = (\{.*?\});", doc)
+        self.assertIsNotNone(m)
+        art_map = json.loads(m.group(1))
+        for cid in ("TB_BaconShop_HERO_43", "BG28_HERO_801", "BG_Minion_01", "BG_Minion_03"):
+            self.assertIn(cid, art_map)
+            self.assertEqual(art_map[cid], f"img_cache/art/256x/{cid}.jpg")
+            self.assertTrue(
+                os.path.isfile(os.path.join(self.tmp_dir.name, "img_cache", "art", "256x", f"{cid}.jpg"))
+            )
+
+    def test_stage_output_image_refreshes_updated_cache_and_copies_on_link_error(self):
+        out_img_dir = os.path.join(self.tmp_dir.name, "out", "img_cache")
+        v1_bytes = b"\x89PNG\r\n\x1a\n" + b"A" * 32
+        v2_bytes = b"\x89PNG\r\n\x1a\n" + b"B" * 48
+
+        with mock.patch("urllib.request.urlopen", return_value=_FakeHTTPResponse(v1_bytes)):
+            refs1, _ = bg_review.sync_card_image_cache(
+                [("BG_Minion_01", False)],
+                lang="ja",
+                cache_dir=self.cache_dir,
+                output_image_dir=out_img_dir,
+            )
+        self.assertEqual(refs1[("BG_Minion_01", False)], "img_cache/bgs/jaJP/256x/BG_Minion_01.png")
+        staged_file = os.path.join(out_img_dir, "bgs", "jaJP", "256x", "BG_Minion_01.png")
+        with open(staged_file, "rb") as f:
+            self.assertEqual(f.read(), v1_bytes)
+
+        # Refresh updates both shared cache and staged output image (even when os.link fails across drives)
+        with mock.patch("urllib.request.urlopen", return_value=_FakeHTTPResponse(v2_bytes)), \
+             mock.patch("os.link", side_effect=OSError("cross-device link")):
+            bg_review.sync_card_image_cache(
+                [("BG_Minion_01", False)],
+                lang="ja",
+                cache_dir=self.cache_dir,
+                refresh_cache=True,
+                output_image_dir=out_img_dir,
+            )
+        with open(staged_file, "rb") as f:
+            self.assertEqual(f.read(), v2_bytes)
+
+
+class TestResilientKeyword(unittest.TestCase):
+    def setUp(self):
+        self.tmp_dir = tempfile.TemporaryDirectory()
+        self.ja_catalog = bg_review._build_catalog_from_cards(SAMPLE_RAW_CARDS_JA, lang="ja")
+        self.en_catalog = bg_review._build_catalog_from_cards(SAMPLE_RAW_CARDS_EN, lang="en")
+
+    def tearDown(self):
+        self.tmp_dir.cleanup()
+
+    def test_resilient_parsed_and_rendered_in_html_replay_and_ai_md(self):
+        lines = [
+            "D 12:00:00.000 GameState.DebugPrintPower() - CREATE_GAME",
+            "D 12:00:00.001 GameState.DebugPrintPower() -     Player EntityID=2 PlayerID=1 GameAccountId=[hi=1 lo=12345]",
+            "D 12:00:00.002 GameState.DebugPrintPower() -     Player EntityID=3 PlayerID=2 GameAccountId=[hi=0 lo=0]",
+            "D 12:00:00.003 GameState.DebugPrintGame() - PlayerID=1, PlayerName=TestPlayer#1234",
+            "D 12:00:00.004 GameState.DebugPrintGame() - GameType=GT_BATTLEGROUNDS",
+            "D 12:00:00.005 GameState.DebugPrintPower() - FULL_ENTITY - Creating ID=10 CardID=TB_BaconShop_HERO_43",
+            "D 12:00:00.006 GameState.DebugPrintPower() -     tag=CONTROLLER value=1",
+            "D 12:00:00.007 GameState.DebugPrintPower() -     tag=CARDTYPE value=HERO",
+            "D 12:00:00.008 GameState.DebugPrintPower() -     tag=ZONE value=PLAY",
+            "D 12:00:00.009 GameState.DebugPrintPower() -     tag=HEALTH value=30",
+            "D 12:00:00.010 GameState.DebugPrintPower() - TAG_CHANGE Entity=TestPlayer#1234 tag=HERO_ENTITY value=10",
+            "D 12:00:00.011 GameState.DebugPrintPower() - FULL_ENTITY - Creating ID=20 CardID=TB_BaconShopBob",
+            "D 12:00:00.012 GameState.DebugPrintPower() -     tag=CONTROLLER value=2",
+            "D 12:00:00.013 GameState.DebugPrintPower() -     tag=CARDTYPE value=HERO",
+            "D 12:00:00.014 GameState.DebugPrintPower() -     tag=ZONE value=PLAY",
+            # Turn 1 Recruit
+            "D 12:00:01.000 GameState.DebugPrintPower() - TAG_CHANGE Entity=TestPlayer#1234 tag=CURRENT_PLAYER value=1",
+            "D 12:00:01.001 GameState.DebugPrintPower() - TAG_CHANGE Entity=TestPlayer#1234 tag=TURN value=1",
+            # Own minion with TAUNT + KEYWORD_RESILIENT
+            "D 12:00:01.100 GameState.DebugPrintPower() - FULL_ENTITY - Creating ID=101 CardID=BG_Minion_01",
+            "D 12:00:01.101 GameState.DebugPrintPower() -     tag=CONTROLLER value=1",
+            "D 12:00:01.102 GameState.DebugPrintPower() -     tag=CARDTYPE value=MINION",
+            "D 12:00:01.103 GameState.DebugPrintPower() -     tag=ZONE value=PLAY",
+            "D 12:00:01.104 GameState.DebugPrintPower() -     tag=ZONE_POSITION value=1",
+            "D 12:00:01.105 GameState.DebugPrintPower() -     tag=ATK value=3",
+            "D 12:00:01.106 GameState.DebugPrintPower() -     tag=HEALTH value=5",
+            "D 12:00:01.107 GameState.DebugPrintPower() -     tag=TAUNT value=1",
+            "D 12:00:01.108 GameState.DebugPrintPower() -     tag=KEYWORD_RESILIENT value=1",
+            "D 12:00:01.109 GameState.DebugPrintPower() - TAG_CHANGE Entity=GameEntity tag=STEP value=MAIN_ACTION",
+            # Combat starts
+            "D 12:00:02.000 GameState.DebugPrintPower() - TAG_CHANGE Entity=TestPlayer#1234 tag=CURRENT_PLAYER value=0",
+            "D 12:00:02.001 GameState.DebugPrintPower() - TAG_CHANGE Entity=GameEntity tag=BOARD_VISUAL_STATE value=2",
+            "D 12:00:02.002 GameState.DebugPrintPower() - TAG_CHANGE Entity=20 tag=ZONE value=SETASIDE",
+            "D 12:00:02.003 GameState.DebugPrintPower() - FULL_ENTITY - Creating ID=30 CardID=BG28_HERO_801",
+            "D 12:00:02.004 GameState.DebugPrintPower() -     tag=CONTROLLER value=2",
+            "D 12:00:02.005 GameState.DebugPrintPower() -     tag=CARDTYPE value=HERO",
+            "D 12:00:02.006 GameState.DebugPrintPower() -     tag=ZONE value=PLAY",
+            "D 12:00:02.007 GameState.DebugPrintPower() -     tag=HEALTH value=30",
+            "D 12:00:02.010 GameState.DebugPrintPower() - FULL_ENTITY - Creating ID=201 CardID=BG_Minion_03",
+            "D 12:00:02.011 GameState.DebugPrintPower() -     tag=CONTROLLER value=2",
+            "D 12:00:02.012 GameState.DebugPrintPower() -     tag=CARDTYPE value=MINION",
+            "D 12:00:02.013 GameState.DebugPrintPower() -     tag=ZONE value=PLAY",
+            "D 12:00:02.014 GameState.DebugPrintPower() -     tag=ZONE_POSITION value=1",
+            "D 12:00:02.015 GameState.DebugPrintPower() -     tag=ATK value=4",
+            "D 12:00:02.016 GameState.DebugPrintPower() -     tag=HEALTH value=4",
+            "D 12:00:02.017 GameState.DebugPrintPower() -     tag=KEYWORD_RESILIENT value=1",
+            "D 12:00:02.018 GameState.DebugPrintPower() - TAG_CHANGE Entity=GameEntity tag=STEP value=MAIN_START",
+            # Attack removes KEYWORD_RESILIENT from opp 201 mid-combat (e.g. Sin'dorei Straight Shot)
+            "D 12:00:02.100 GameState.DebugPrintPower() - BLOCK_START BlockType=ATTACK Entity=101",
+            "D 12:00:02.101 GameState.DebugPrintPower() -     TAG_CHANGE Entity=GameEntity tag=PROPOSED_ATTACKER value=101",
+            "D 12:00:02.102 GameState.DebugPrintPower() -     TAG_CHANGE Entity=GameEntity tag=PROPOSED_DEFENDER value=201",
+            "D 12:00:02.103 GameState.DebugPrintPower() -     TAG_CHANGE Entity=101 tag=ATTACKING value=1",
+            "D 12:00:02.104 GameState.DebugPrintPower() -     TAG_CHANGE Entity=201 tag=DEFENDING value=1",
+            "D 12:00:02.105 GameState.DebugPrintPower() -     TAG_CHANGE Entity=201 tag=KEYWORD_RESILIENT value=0",
+            "D 12:00:02.106 GameState.DebugPrintPower() -     META_DATA - Meta=DAMAGE Data=3 InfoCount=1",
+            "D 12:00:02.107 GameState.DebugPrintPower() -         Info[0] = 201",
+            "D 12:00:02.108 GameState.DebugPrintPower() -     TAG_CHANGE Entity=201 tag=DAMAGE value=3",
+            "D 12:00:02.109 GameState.DebugPrintPower() -     META_DATA - Meta=DAMAGE Data=2 InfoCount=1",
+            "D 12:00:02.110 GameState.DebugPrintPower() -         Info[0] = 101",
+            "D 12:00:02.111 GameState.DebugPrintPower() -     TAG_CHANGE Entity=101 tag=DAMAGE value=2",
+            "D 12:00:02.112 GameState.DebugPrintPower() - BLOCK_END",
+            "D 12:00:02.400 GameState.DebugPrintPower() - TAG_CHANGE Entity=GameEntity tag=BOARD_VISUAL_STATE value=1",
+            "D 12:00:02.500 GameState.DebugPrintPower() - TAG_CHANGE Entity=TestPlayer#1234 tag=PLAYSTATE value=WON",
+            "D 12:00:02.501 GameState.DebugPrintPower() - TAG_CHANGE Entity=GameEntity tag=STATE value=COMPLETE",
+        ]
+        log_path = os.path.join(self.tmp_dir.name, "resilient.log")
+        with open(log_path, "w", encoding="utf-8", newline="\n") as f:
+            f.write("\n".join(lines) + "\n")
+
+        games = bg_review.parse_power_log(log_path)
+        self.assertEqual(len(games), 1)
+        t1 = games[0]["turns"][1]
+        self.assertTrue(t1["board_end"][0]["resilient"])
+        self.assertTrue(t1["combat"]["opp_board"][0]["resilient"])
+
+        # Replay steps track rs=1 before attack and rs=0 after removal
+        steps = t1["combat"]["replay"]["steps"]
+        atk_step = [s for s in steps if s["kind"] == "attack"][0]
+        self.assertEqual(atk_step["myBefore"][0]["rs"], 1)
+        self.assertEqual(atk_step["oppBefore"][0]["rs"], 1)
+        self.assertEqual(atk_step["oppAfter"][0]["rs"], 0)
+
+        # HTML (JA & EN)
+        ja_html = os.path.join(self.tmp_dir.name, "resilient_ja.html")
+        en_html = os.path.join(self.tmp_dir.name, "resilient_en.html")
+        bg_review.generate_html(games, ja_html, card_catalog=self.ja_catalog, lang="ja", offline=True)
+        bg_review.generate_html(games, en_html, card_catalog=self.en_catalog, lang="en", offline=True)
+        with open(ja_html, encoding="utf-8") as f:
+            ja_doc = f.read()
+        with open(en_html, encoding="utf-8") as f:
+            en_doc = f.read()
+        self.assertIn("<span class='kw-tag kw-resilient'>強靭</span>", ja_doc)
+        self.assertIn('"kw_resilient":"強靭"', ja_doc)
+        self.assertIn('"rs":1', ja_doc)
+        self.assertIn("<span class='kw-tag kw-resilient'>Resilient</span>", en_doc)
+        self.assertIn('"kw_resilient":"Resilient"', en_doc)
+
+        # AI Markdown (JA & EN)
+        ja_ai = os.path.join(self.tmp_dir.name, "resilient_ja_ai.md")
+        en_ai = os.path.join(self.tmp_dir.name, "resilient_en_ai.md")
+        bg_review.generate_ai_text(games, ja_ai, card_catalog=self.ja_catalog, lang="ja")
+        bg_review.generate_ai_text(games, en_ai, card_catalog=self.en_catalog, lang="en")
+        with open(ja_ai, encoding="utf-8") as f:
+            ja_md = f.read()
+        with open(en_ai, encoding="utf-8") as f:
+            en_md = f.read()
+        self.assertIn("[挑発/強靭]", ja_md)
+        self.assertIn("[強靭]", ja_md)
+        self.assertIn("[Taunt/Resilient]", en_md)
+        self.assertIn("[Resilient]", en_md)
 
 
 if __name__ == "__main__":
