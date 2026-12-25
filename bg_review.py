@@ -235,6 +235,8 @@ I18N = {
         "replay_shortcuts": "Space: 再生/停止 ・ ←/→: コマ送り ・ R: 再再生 ・ Esc: 閉じる",
         "replay_phase_before": "攻撃前",
         "replay_phase_after": "攻撃後",
+        "replay_effect_before": "発動前",
+        "replay_effect_after": "発動後",
         "replay_again": "🔄 もう一度",
         "replay_first": "最初",
         "replay_prev": "1手戻る",
@@ -252,6 +254,9 @@ I18N = {
         "replay_tag_end": "決着",
         "replay_tag_me": "自",
         "replay_tag_opp": "敵",
+        "replay_tag_avenge": "⚡ 仇討ち",
+        "replay_tag_deathrattle": "💀 断末魔",
+        "replay_tag_effect": "✨ 効果",
         "replay_msg_start": "戦闘開始（自 {my}体 vs 敵 {opp}体）",
         "replay_msg_soc": "戦闘開始時効果が発動",
         "replay_msg_win": "勝利！相手ヒーローに {dmg} ダメージ",
@@ -259,6 +264,11 @@ I18N = {
         "replay_shield_pop": "🛡 盾割れ!",
         "replay_shield_pop_log": "✨ 盾割れ×{n}",
         "replay_multi_hit": "⚡ 複数ヒット({n}体)",
+        "replay_float_avenge": "⚡ 仇討ち!",
+        "replay_float_deathrattle": "💀 断末魔!",
+        "replay_float_effect": "✨ 発動!",
+        "replay_targets_count": "{n}体",
+        "replay_effect_dmg_log": "⚡ {dmg}ダメージ",
         "replay_dead": "💀 撃破",
         "replay_summon": "✨ 召喚",
         "replay_summon_log": "✨ 召喚: {names}",
@@ -432,6 +442,8 @@ I18N = {
         "replay_shortcuts": "Space: Play/Pause · ←/→: Step · R: Replay hit · Esc: Close",
         "replay_phase_before": "Before",
         "replay_phase_after": "After",
+        "replay_effect_before": "Before",
+        "replay_effect_after": "After",
         "replay_again": "🔄 Replay Hit",
         "replay_first": "First",
         "replay_prev": "Prev",
@@ -449,6 +461,9 @@ I18N = {
         "replay_tag_end": "Finish",
         "replay_tag_me": "Me",
         "replay_tag_opp": "Opp",
+        "replay_tag_avenge": "⚡ Avenge",
+        "replay_tag_deathrattle": "💀 DR",
+        "replay_tag_effect": "✨ Effect",
         "replay_msg_start": "Combat Start ({my} vs {opp})",
         "replay_msg_soc": "Start of Combat triggers",
         "replay_msg_win": "Victory! Dealt {dmg} damage to opponent",
@@ -456,6 +471,11 @@ I18N = {
         "replay_shield_pop": "🛡 Shield Pop!",
         "replay_shield_pop_log": "✨ Shield Pop×{n}",
         "replay_multi_hit": "⚡ Multi-hit ({n})",
+        "replay_float_avenge": "⚡ Avenge!",
+        "replay_float_deathrattle": "💀 Deathrattle!",
+        "replay_float_effect": "✨ Trigger!",
+        "replay_targets_count": "{n} targets",
+        "replay_effect_dmg_log": "⚡ {dmg} dmg",
         "replay_dead": "💀 Killed",
         "replay_summon": "✨ Summoned",
         "replay_summon_log": "✨ Summoned: {names}",
@@ -1326,6 +1346,8 @@ def _collect_replay_art_cids(combat_replays_map):
         for step in rep.get("steps") or ():
             if not isinstance(step, dict):
                 continue
+            if step.get("sCid"):
+                cids.add(step["sCid"])
             for bk in ("my", "opp", "myBefore", "oppBefore", "myAfter", "oppAfter", "my_board", "opp_board"):
                 for m in step.get(bk) or ():
                     if isinstance(m, dict) and m.get("cid"):
@@ -1652,6 +1674,7 @@ def parse_power_log(log_path, start_offset=0, end_offset=None):
     combat_replay_started = False
     combat_replay_steps = []
     combat_replay_attack_stack = []
+    combat_replay_trigger_stack = []
     combat_replay_pending_dmg = None
     combat_replay_my_hero_snap = None
     combat_replay_opp_hero_snap = None
@@ -1668,7 +1691,8 @@ def parse_power_log(log_path, start_offset=0, end_offset=None):
     re_ref_card_id = re.compile(r"cardId=([^\s\]]*)")
     re_entity_name = re.compile(r"\[entityName=(.+?) id=(\d+) ")
     re_block_start = re.compile(r"BLOCK_START BlockType=(\S+)\s+Entity=(?:\[.*?id=(\d+).*?\]|(\S+))")
-    re_meta_data = re.compile(r"META_DATA - Meta=(\S+)\s+Data=(\d+)\s+InfoCount=(\d+)")
+    re_trigger_kw = re.compile(r"TriggerKeyword=(\S+)")
+    re_meta_data = re.compile(r"META_DATA - Meta=(\S+)\s+Data=(\d+)\s+(?:InfoCount|Info)=(\d+)")
     re_meta_info = re.compile(r"Info\[\d+\]\s*=\s*(?:\[.*?id=(\d+).*?\]|(\d+))")
     re_hide_entity = re.compile(r"HIDE_ENTITY - Entity=(?:\[.*?id=(\d+).*?\]|(\d+))")
 
@@ -1703,6 +1727,7 @@ def parse_power_log(log_path, start_offset=0, end_offset=None):
                 "windfury": 0,
                 "stealth": 0,
                 "resilient": 0,
+                "avenge": 0,
                 "player_id": "",
                 "tech_level": 1,
                 "place": 0,
@@ -1753,7 +1778,18 @@ def parse_power_log(log_path, start_offset=0, end_offset=None):
         elif tag == "HEALTH":
             ent["health"] = safe_int(value, ent["health"])
         elif tag == "DAMAGE":
-            ent["damage"] = safe_int(value, ent["damage"])
+            old_dmg = ent["damage"]
+            new_dmg = safe_int(value, ent["damage"])
+            ent["damage"] = new_dmg
+            if (
+                combat_replay_active
+                and not combat_replay_frozen
+                and not combat_replay_attack_stack
+                and combat_replay_trigger_stack
+                and new_dmg > old_dmg
+            ):
+                td = combat_replay_trigger_stack[-1]["tag_damages"]
+                td[ent["id"]] = td.get(ent["id"], 0) + (new_dmg - old_dmg)
         elif tag == "ARMOR":
             ent["armor"] = safe_int(value, ent["armor"])
         elif tag == "COST":
@@ -1775,11 +1811,13 @@ def parse_power_log(log_path, start_offset=0, end_offset=None):
             if (
                 combat_replay_active
                 and not combat_replay_frozen
-                and combat_replay_attack_stack
                 and old_ds == 1
                 and new_ds == 0
             ):
-                combat_replay_attack_stack[-1]["shield_pops"].append(ent["id"])
+                if combat_replay_attack_stack:
+                    combat_replay_attack_stack[-1]["shield_pops"].append(ent["id"])
+                elif combat_replay_trigger_stack:
+                    combat_replay_trigger_stack[-1]["shield_pops"].append(ent["id"])
         elif tag == "REBORN":
             ent["reborn"] = safe_int(value, ent["reborn"])
         elif tag == "POISONOUS":
@@ -1792,6 +1830,9 @@ def parse_power_log(log_path, start_offset=0, end_offset=None):
             ent["stealth"] = safe_int(value, ent["stealth"])
         elif tag == "KEYWORD_RESILIENT":
             ent["resilient"] = safe_int(value, ent["resilient"])
+        elif tag in ("AVENGE", "AVENGE_DEFAULT", "AVENGE_CURRENT", "2129", "2130", "2131"):
+            if tag in ("AVENGE_CURRENT", "2131") or safe_int(value, 0) > 0:
+                ent["avenge"] = 1
         elif tag == "TAG_SCRIPT_DATA_NUM_1":
             ent["script_num_1"] = safe_int(value, ent["script_num_1"])
         elif tag == "TAG_SCRIPT_DATA_NUM_2":
@@ -1964,6 +2005,15 @@ def parse_power_log(log_path, start_offset=0, end_offset=None):
         opp_b.sort(key=lambda e: (e["zone_pos"], safe_int(e["id"])))
         return [snap_replay_minion(e) for e in my_b], [snap_replay_minion(e) for e in opp_b]
 
+    def _replay_board_sig(board):
+        return [
+            (
+                m["id"], m["cid"], m["atk"], m["hp"], m["maxHp"], m["pos"],
+                m["g"], m["t"], m["ds"], m["rb"], m["p"], m["vn"], m["wf"], m["st"], m["rs"],
+            )
+            for m in board
+        ]
+
     def opp_combat_hero_in_play():
         if not opp_combat_hero_eid:
             return False
@@ -2011,7 +2061,7 @@ def parse_power_log(log_path, start_offset=0, end_offset=None):
         if combat_replay_frozen or not combat_replay_active or not combat_replay_steps:
             return
         last = combat_replay_steps[-1]
-        if last["kind"] == "attack":
+        if last["kind"] in ("attack", "effect_damage"):
             my_b, opp_b = snap_replay_boards()
             last["myAfter"] = my_b
             last["oppAfter"] = opp_b
@@ -2028,7 +2078,7 @@ def parse_power_log(log_path, start_offset=0, end_offset=None):
         if not combat_replay_steps:
             return None
         for st in combat_replay_steps:
-            if st["kind"] == "attack":
+            if st["kind"] in ("attack", "effect_damage"):
                 b_my = {m["id"]: m for m in st["myBefore"]}
                 a_my = {m["id"]: m for m in st["myAfter"]}
                 b_op = {m["id"]: m for m in st["oppBefore"]}
@@ -2642,6 +2692,7 @@ def parse_power_log(log_path, start_offset=0, end_offset=None):
                 combat_replay_started = False
                 combat_replay_steps = []
                 combat_replay_attack_stack = []
+                combat_replay_trigger_stack = []
                 combat_replay_pending_dmg = None
                 combat_replay_my_hero_snap = None
                 combat_replay_opp_hero_snap = None
@@ -2678,7 +2729,7 @@ def parse_power_log(log_path, start_offset=0, end_offset=None):
                 active_entity_id = None
                 continue
 
-            # ブロック開始の検知（リロールボタン・戦闘中攻撃ブロック・リプレイ用ブロック階層追跡）
+            # ブロック開始の検知（リロールボタン・戦闘中攻撃/発動効果ブロック・リプレイ用ブロック階層追跡）
             if line.startswith("BLOCK_START"):
                 if (
                     is_recruit_phase
@@ -2705,7 +2756,10 @@ def parse_power_log(log_path, start_offset=0, end_offset=None):
                         settle_last_replay_attack()
                         my_b, opp_b = snap_replay_boards()
                         if len(combat_replay_steps) == 1 and combat_replay_steps[0]["kind"] == "start":
-                            if my_b != combat_replay_steps[0]["my"] or opp_b != combat_replay_steps[0]["opp"]:
+                            if (
+                                _replay_board_sig(my_b) != _replay_board_sig(combat_replay_steps[0]["my"])
+                                or _replay_board_sig(opp_b) != _replay_board_sig(combat_replay_steps[0]["opp"])
+                            ):
                                 combat_replay_steps.append({"kind": "soc", "my": my_b, "opp": opp_b})
                         combat_replay_attack_stack.append(
                             {
@@ -2720,6 +2774,35 @@ def parse_power_log(log_path, start_offset=0, end_offset=None):
                                 "damages": [],
                                 "shield_pops": [],
                                 "hero_predmg": 0,
+                            }
+                        )
+                elif (
+                    (not is_recruit_phase)
+                    and current_turn > 0
+                    and btype == "TRIGGER"
+                    and combat_replay_active
+                    and not combat_replay_frozen
+                    and not combat_replay_attack_stack
+                    and opp_combat_hero_in_play()
+                    and board_visual_state == 2
+                ):
+                    ensure_replay_start_snap(allow_without_opp_hero=False)
+                    if combat_replay_started:
+                        m_tkw = re_trigger_kw.search(line)
+                        tkw = m_tkw.group(1) if m_tkw else ""
+                        my_b, opp_b = snap_replay_boards()
+                        combat_replay_trigger_stack.append(
+                            {
+                                "block_depth": len(block_stack),
+                                "init_eid": beid,
+                                "trigger_kw": tkw,
+                                "my_before": my_b,
+                                "opp_before": opp_b,
+                                "damages": [],
+                                "tag_damages": {},
+                                "predamages": {},
+                                "shield_pops": [],
+                                "child_steps": [],
                             }
                         )
                 active_entity_id = None
@@ -2792,9 +2875,164 @@ def parse_power_log(log_path, start_offset=0, end_offset=None):
                                             "oppAfter": opp_a,
                                         }
                                     )
+                        elif combat_replay_trigger_stack and combat_replay_trigger_stack[-1]["block_depth"] == cur_depth:
+                            trig = combat_replay_trigger_stack.pop()
+                            raw_eid = trig["init_eid"]
+                            raw_ent = entities.get(raw_eid) if (raw_eid and raw_eid.isdigit()) else None
+                            src_ent = raw_ent
+                            if (
+                                raw_ent
+                                and raw_ent["card_type"] == "ENCHANTMENT"
+                                and raw_ent["attached"]
+                                and raw_ent["attached"] != "0"
+                            ):
+                                att = entities.get(raw_ent["attached"])
+                                if att:
+                                    src_ent = att
+
+                            tkw_up = (trig["trigger_kw"] or "").upper()
+                            is_avenge = (
+                                "AVENGE" in tkw_up
+                                or tkw_up == "2129"
+                                or bool(raw_ent and raw_ent.get("avenge"))
+                                or bool(src_ent and src_ent.get("avenge"))
+                            )
+                            if is_avenge:
+                                trigger_type = "avenge"
+                            elif "DEATHRATTLE" in tkw_up:
+                                trigger_type = "deathrattle"
+                            elif "START_OF_COMBAT" in tkw_up:
+                                trigger_type = "soc"
+                            else:
+                                trigger_type = "effect"
+
+                            dmg_map = {}
+                            dmg_order = []
+                            for d_ev in trig["damages"]:
+                                teid = d_ev["eid"]
+                                if teid not in dmg_map:
+                                    dmg_order.append(teid)
+                                dmg_map[teid] = dmg_map.get(teid, 0) + d_ev["dmg"]
+                            for teid, dv in trig["tag_damages"].items():
+                                if teid not in dmg_map and dv > 0:
+                                    dmg_order.append(teid)
+                                    dmg_map[teid] = dv
+
+                            dmg_list = []
+                            for teid in dmg_order:
+                                dv = dmg_map[teid]
+                                te = entities.get(teid)
+                                if dv > 0 and te and te["card_type"] == "MINION":
+                                    dmg_list.append(
+                                        {
+                                            "id": teid,
+                                            "dmg": dv,
+                                            "side": "ME" if te["controller"] == my_pid else "OPP",
+                                        }
+                                    )
+
+                            shield_list = []
+                            for seid in dict.fromkeys(trig["shield_pops"]):
+                                se = entities.get(seid)
+                                if se and se["card_type"] == "MINION":
+                                    if is_avenge or trig["predamages"].get(seid, 0) > 0 or dmg_list:
+                                        shield_list.append(seid)
+
+                            has_hit = bool(dmg_list or shield_list)
+                            if has_hit and src_ent and src_ent["controller"] in (my_pid, bob_pid):
+                                side = "ME" if src_ent["controller"] == my_pid else "OPP"
+                                b_all = {m["id"]: m for m in (trig["my_before"] + trig["opp_before"])}
+                                sm = b_all.get(src_ent["id"])
+                                if trig["child_steps"]:
+                                    my_a = trig["child_steps"][0]["myBefore"]
+                                    opp_a = trig["child_steps"][0]["oppBefore"]
+                                else:
+                                    my_a, opp_a = snap_replay_boards()
+
+                                dmg_by_id = {d["id"]: d["dmg"] for d in dmg_list}
+                                shield_set = set(shield_list)
+                                target_ids = list(dict.fromkeys([d["id"] for d in dmg_list] + shield_list))
+                                targets = []
+                                for tid in target_ids:
+                                    te = entities.get(tid)
+                                    tm = b_all.get(tid)
+                                    targets.append(
+                                        {
+                                            "id": tid,
+                                            "cid": tm["cid"] if tm else (te["card_id"] if te else ""),
+                                            "name": tm["name"] if tm else (te["name"] if te else ""),
+                                            "stat": f"{tm['atk']}/{tm['hp']}" if tm else "",
+                                            "side": "ME" if (te and te["controller"] == my_pid) else "OPP",
+                                            "dmg": dmg_by_id.get(tid, 0),
+                                            "shield": tid in shield_set,
+                                        }
+                                    )
+
+                                step_obj = {
+                                    "kind": "effect_damage",
+                                    "triggerType": trigger_type,
+                                    "side": side,
+                                    "source": src_ent["id"],
+                                    "sCid": sm["cid"] if sm else src_ent["card_id"],
+                                    "sName": sm["name"] if sm else src_ent["name"],
+                                    "sStat": f"{sm['atk']}/{sm['hp']}" if sm else "",
+                                    "targets": targets,
+                                    "damages": dmg_list,
+                                    "shields": shield_list,
+                                    "myBefore": trig["my_before"],
+                                    "oppBefore": trig["opp_before"],
+                                    "myAfter": my_a,
+                                    "oppAfter": opp_a,
+                                }
+
+                                if combat_replay_trigger_stack:
+                                    combat_replay_trigger_stack[-1]["child_steps"].append(step_obj)
+                                    combat_replay_trigger_stack[-1]["child_steps"].extend(trig["child_steps"])
+                                else:
+                                    if len(combat_replay_steps) == 1 and combat_replay_steps[0]["kind"] == "start":
+                                        if (
+                                            _replay_board_sig(trig["my_before"]) != _replay_board_sig(combat_replay_steps[0]["my"])
+                                            or _replay_board_sig(trig["opp_before"]) != _replay_board_sig(combat_replay_steps[0]["opp"])
+                                        ):
+                                            combat_replay_steps.append(
+                                                {"kind": "soc", "my": trig["my_before"], "opp": trig["opp_before"]}
+                                            )
+                                    elif combat_replay_steps and combat_replay_steps[-1]["kind"] in (
+                                        "attack",
+                                        "effect_damage",
+                                    ):
+                                        combat_replay_steps[-1]["myAfter"] = trig["my_before"]
+                                        combat_replay_steps[-1]["oppAfter"] = trig["opp_before"]
+                                    combat_replay_steps.append(step_obj)
+                                    combat_replay_steps.extend(trig["child_steps"])
+                            elif trig["child_steps"]:
+                                if combat_replay_trigger_stack:
+                                    combat_replay_trigger_stack[-1]["child_steps"].extend(trig["child_steps"])
+                                else:
+                                    first_child = trig["child_steps"][0]
+                                    if len(combat_replay_steps) == 1 and combat_replay_steps[0]["kind"] == "start":
+                                        if (
+                                            _replay_board_sig(first_child["myBefore"]) != _replay_board_sig(combat_replay_steps[0]["my"])
+                                            or _replay_board_sig(first_child["oppBefore"]) != _replay_board_sig(combat_replay_steps[0]["opp"])
+                                        ):
+                                            combat_replay_steps.append(
+                                                {
+                                                    "kind": "soc",
+                                                    "my": first_child["myBefore"],
+                                                    "opp": first_child["oppBefore"],
+                                                }
+                                            )
+                                    elif combat_replay_steps and combat_replay_steps[-1]["kind"] in (
+                                        "attack",
+                                        "effect_damage",
+                                    ):
+                                        combat_replay_steps[-1]["myAfter"] = first_child["myBefore"]
+                                        combat_replay_steps[-1]["oppAfter"] = first_child["oppBefore"]
+                                    combat_replay_steps.extend(trig["child_steps"])
                         elif (
                             (btype == "DEATHS" or cur_depth == 1)
                             and not combat_replay_attack_stack
+                            and not combat_replay_trigger_stack
                             and opp_combat_hero_in_play()
                             and board_visual_state == 2
                         ):
@@ -2810,7 +3048,7 @@ def parse_power_log(log_path, start_offset=0, end_offset=None):
                     if (
                         combat_replay_active
                         and not combat_replay_frozen
-                        and combat_replay_attack_stack
+                        and (combat_replay_attack_stack or combat_replay_trigger_stack)
                         and mtype == "DAMAGE"
                         and mdata > 0
                     )
@@ -2822,10 +3060,15 @@ def parse_power_log(log_path, start_offset=0, end_offset=None):
                 m_mi = re_meta_info.search(line)
                 if m_mi:
                     teid = m_mi.group(1) or m_mi.group(2)
-                    if teid and combat_replay_attack_stack:
-                        combat_replay_attack_stack[-1]["damages"].append(
-                            {"eid": teid, "dmg": combat_replay_pending_dmg["dmg"]}
-                        )
+                    if teid:
+                        if combat_replay_attack_stack:
+                            combat_replay_attack_stack[-1]["damages"].append(
+                                {"eid": teid, "dmg": combat_replay_pending_dmg["dmg"]}
+                            )
+                        elif combat_replay_trigger_stack:
+                            combat_replay_trigger_stack[-1]["damages"].append(
+                                {"eid": teid, "dmg": combat_replay_pending_dmg["dmg"]}
+                            )
                     combat_replay_pending_dmg["rem"] -= 1
                     if combat_replay_pending_dmg["rem"] <= 0:
                         combat_replay_pending_dmg = None
@@ -2911,6 +3154,17 @@ def parse_power_log(log_path, start_offset=0, end_offset=None):
                         dv = safe_int(value, 0)
                         if dv > 0 and eid in (my_hero_eid, opp_combat_hero_eid):
                             top_atk["hero_predmg"] = dv
+                elif (
+                    combat_replay_active
+                    and not combat_replay_frozen
+                    and combat_replay_trigger_stack
+                    and tag == "PREDAMAGE"
+                    and eid
+                ):
+                    dv = safe_int(value, 0)
+                    if dv > 0:
+                        pm = combat_replay_trigger_stack[-1]["predamages"]
+                        pm[eid] = max(pm.get(eid, 0), dv)
 
                 # 戦闘中のヒーロー攻撃ダメージ（PREDAMAGE）を正確に記録
                 if (not is_recruit_phase) and current_turn > 0 and tag == "PREDAMAGE":
@@ -2986,6 +3240,7 @@ def parse_power_log(log_path, start_offset=0, end_offset=None):
                             combat_replay_active = False
                             combat_replay_frozen = False
                             combat_replay_attack_stack = []
+                            combat_replay_trigger_stack = []
                             combat_replay_pending_dmg = None
                         else:
                             if is_recruit_phase and current_turn > 0:
@@ -3006,6 +3261,7 @@ def parse_power_log(log_path, start_offset=0, end_offset=None):
                             combat_replay_started = False
                             combat_replay_steps = []
                             combat_replay_attack_stack = []
+                            combat_replay_trigger_stack = []
                             combat_replay_pending_dmg = None
                             combat_replay_my_hero_snap = None
                             combat_replay_opp_hero_snap = None
@@ -3347,6 +3603,23 @@ COMBAT_REPLAY_CSS = r"""
   box-shadow: 0 0 16px rgba(255, 154, 66, 0.78) !important;
   z-index: 21;
 }
+.rcard.is-avenge-src {
+  border-color: #fbbf24 !important;
+  box-shadow: 0 0 24px rgba(251, 191, 36, 0.95), 0 0 42px rgba(249, 115, 22, 0.58) !important;
+  z-index: 26;
+  animation: replay-avenge-pulse 0.45s ease;
+}
+.rcard.is-effect-src {
+  border-color: #c084fc !important;
+  box-shadow: 0 0 22px rgba(192, 132, 252, 0.9), 0 0 36px rgba(139, 92, 246, 0.5) !important;
+  z-index: 26;
+  animation: replay-avenge-pulse 0.45s ease;
+}
+.rcard.is-effect-target {
+  border-color: #ff7043 !important;
+  box-shadow: 0 0 22px rgba(255, 92, 56, 0.92) !important;
+  z-index: 23;
+}
 .rcard.is-hit { animation: replay-shake 0.36s ease; }
 .rcard.is-dying { opacity: 0.45; filter: grayscale(0.55); }
 .rcard.is-summoned {
@@ -3424,6 +3697,8 @@ COMBAT_REPLAY_CSS = r"""
 .rcard-float.summon { background: #147a56; color: #e6fff5; border: 1px solid #76f2c4; top: 14%; font-size: 0.72rem; }
 .rcard-float.kwgain { background: #0284c7; color: #f0f9ff; border: 1.5px solid #bae6fd; top: 38%; font-size: 0.73rem; }
 .rcard-float.dead { background: #232630; color: #ffb8b8; border: 1px solid #ff6b6b; top: 62%; font-size: 0.75rem; }
+.rcard-float.avenge { background: linear-gradient(135deg, #b45309, #ea580c); color: #fff7ed; border: 2px solid #fde047; top: 14%; font-size: 0.74rem; box-shadow: 0 0 14px rgba(251, 191, 36, 0.85); }
+.rcard-float.effect { background: linear-gradient(135deg, #6d28d9, #9333ea); color: #faf5ff; border: 2px solid #e9d5ff; top: 14%; font-size: 0.74rem; box-shadow: 0 0 12px rgba(192, 132, 252, 0.8); }
 
 .replay-controls {
   display: flex; align-items: center; gap: 10px; padding: 9px 14px;
@@ -3462,15 +3737,21 @@ COMBAT_REPLAY_CSS = r"""
 .rlog-side.me { background: #1e4268; color: #9cd2ff; }
 .rlog-side.opp { background: #5c2228; color: #ffb3ba; }
 .rlog-side.sys { background: #363c4f; color: #d8dff0; }
+.rlog-side.avenge.me { background: linear-gradient(135deg, #78350f, #b45309); color: #fef08a; border: 1px solid rgba(251, 191, 36, 0.55); }
+.rlog-side.avenge.opp { background: linear-gradient(135deg, #7f1d1d, #be123c); color: #fecdd3; border: 1px solid rgba(251, 113, 133, 0.55); }
+.rlog-side.effect.me { background: linear-gradient(135deg, #4c1d95, #6d28d9); color: #e9d5ff; border: 1px solid rgba(192, 132, 252, 0.5); }
+.rlog-side.effect.opp { background: linear-gradient(135deg, #701a75, #9d174d); color: #fbcfe8; border: 1px solid rgba(244, 114, 182, 0.5); }
 .rlog-sub { margin-top: 3px; display: flex; flex-wrap: wrap; gap: 4px; font-size: 0.7rem; color: #9ba8c4; }
 .rlog-chip { padding: 1px 5px; border-radius: 4px; background: rgba(255, 255, 255, 0.06); }
 .rlog-chip.dead { color: #ff9c9c; }
 .rlog-chip.sum { color: #7ef2be; }
 .rlog-chip.sh { color: #ffe07d; }
 .rlog-chip.kw { color: #7dd3fc; }
+.rlog-chip.avenge { color: #fcd34d; }
 @keyframes replay-shake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-6px); } 45% { transform: translateX(6px); } 70% { transform: translateX(-4px); } }
 @keyframes replay-pop { 0% { transform: scale(0.75); opacity: 0.2; } 70% { transform: scale(1.06); opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
 @keyframes replay-float { 0% { transform: translate(-50%, -25%) scale(0.8); opacity: 0; } 30% { transform: translate(-50%, -55%) scale(1.08); opacity: 1; } 100% { transform: translate(-50%, -62%) scale(1); opacity: 1; } }
+@keyframes replay-avenge-pulse { 0% { transform: scale(1); } 38% { transform: scale(1.1); } 100% { transform: scale(1.03); } }
 """
 
 COMBAT_REPLAY_JS = r"""
@@ -3545,12 +3826,19 @@ COMBAT_REPLAY_JS = r"""
   let playing = false;
   let speed = 1;
   let timers = [];
+  let rafIds = [];
 
   function fmt(tpl, vars) {
     return String(tpl || '').replace(/\{(\w+)\}/g, (_, k) => (vars[k] != null ? vars[k] : ''));
   }
-  function clearTimers() { timers.forEach(t => clearTimeout(t)); timers = []; }
+  function clearTimers() {
+    timers.forEach(t => clearTimeout(t));
+    timers = [];
+    rafIds.forEach(id => cancelAnimationFrame(id));
+    rafIds = [];
+  }
   function sched(fn, ms) { const id = setTimeout(fn, Math.max(40, ms / speed)); timers.push(id); return id; }
+  function schedRaf(fn) { const id = requestAnimationFrame(fn); rafIds.push(id); return id; }
   function esc(s) {
     return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
@@ -3614,6 +3902,9 @@ COMBAT_REPLAY_JS = r"""
     if (opts.attacker) cls.push('is-attacker');
     if (opts.defender) cls.push('is-defender');
     if (opts.cleaved) cls.push('is-cleaved');
+    if (opts.avengeSrc) cls.push('is-avenge-src');
+    if (opts.effectSrc) cls.push('is-effect-src');
+    if (opts.effectTarget) cls.push('is-effect-target');
     if (opts.hit) cls.push('is-hit');
     if (opts.dying) cls.push('is-dying');
     if (opts.summoned) cls.push('is-summoned');
@@ -3640,6 +3931,7 @@ COMBAT_REPLAY_JS = r"""
     const hpCls = 'rcard-hp' + (m.hp < m.maxHp ? ' damaged' : '') + (opts.hpUp ? ' rcard-stat-up' : '');
 
     let floats = '';
+    if (opts.sourceFloat) floats += '<div class="rcard-float ' + (opts.sourceFloatCls || 'effect') + '">' + esc(opts.sourceFloat) + '</div>';
     if (opts.dmgFloat) floats += '<div class="rcard-float dmg">-' + opts.dmgFloat + '</div>';
     if (opts.shieldFloat) floats += '<div class="rcard-float shield">' + esc(tr.shield_pop) + '</div>';
     if (opts.dying) floats += '<div class="rcard-float dead">' + esc(tr.dead) + '</div>';
@@ -3698,6 +3990,191 @@ COMBAT_REPLAY_JS = r"""
     return { aEl, dEl, dx: (x2 - x1) * 0.58, dy: (y2 - y1) * 0.58 };
   }
 
+  function effectMeta(step) {
+    const isAvenge = step.triggerType === 'avenge';
+    const isDr = step.triggerType === 'deathrattle';
+    const isMe = step.side === 'ME';
+    const tagLabel = isAvenge
+      ? (tr.tag_avenge || '⚡ Avenge')
+      : (isDr ? (tr.tag_deathrattle || '💀 DR') : (tr.tag_effect || '✨ Effect'));
+    const floatLabel = isAvenge
+      ? (tr.float_avenge || '⚡ Avenge!')
+      : (isDr ? (tr.float_deathrattle || '💀 Deathrattle!') : (tr.float_effect || '✨ Trigger!'));
+    const colors = isAvenge
+      ? (isMe
+          ? { core: '#fef9c3', main: '#f59e0b', glow: '#f97316', ring: '#fbbf24' }
+          : { core: '#ffe4e6', main: '#f43f5e', glow: '#e11d48', ring: '#fb7185' })
+      : (isMe
+          ? { core: '#f3e8ff', main: '#a855f7', glow: '#7c3aed', ring: '#c084fc' }
+          : { core: '#fce7f3', main: '#ec4899', glow: '#be185d', ring: '#f472b6' });
+    return {
+      isAvenge,
+      isDr,
+      tagLabel,
+      floatLabel,
+      badgeCls: (isAvenge ? 'avenge ' : 'effect ') + (isMe ? 'me' : 'opp'),
+      floatCls: isAvenge ? 'avenge' : 'effect',
+      colors,
+    };
+  }
+
+  function getEffectTrajectories(step) {
+    const ar = elArena.getBoundingClientRect();
+    const sEl = elArena.querySelector('.rcard[data-eid="' + step.source + '"]') || (step.side === 'ME' ? elMyHero : elOppHero);
+    if (!sEl) return [];
+    const sr = sEl.getBoundingClientRect();
+    const x1 = sr.left + sr.width / 2 - ar.left;
+    const y1 = sr.top + sr.height / 2 - ar.top;
+    const targetIds = (step.targets && step.targets.length)
+      ? step.targets.map(t => t.id)
+      : Array.from(new Set((step.damages || []).map(d => d.id).concat(step.shields || [])));
+    const list = [];
+    targetIds.forEach((tid, i) => {
+      const tEl = elArena.querySelector('.rcard[data-eid="' + tid + '"]');
+      if (!tEl) return;
+      const trRect = tEl.getBoundingClientRect();
+      const x2 = trRect.left + trRect.width / 2 - ar.left;
+      const y2 = trRect.top + trRect.height / 2 - ar.top;
+      const dx = x2 - x1;
+      const dy = y2 - y1;
+      const dist = Math.hypot(dx, dy) || 1;
+      const arcSign = (dx >= 0 ? -1 : 1) * (i % 2 === 0 ? 1 : -1);
+      const arcMag = Math.min(54, Math.max(18, dist * 0.19));
+      const cx = (x1 + x2) / 2 + (-dy / dist) * arcMag * arcSign;
+      const cy = (y1 + y2) / 2 + (dx / dist) * arcMag * arcSign;
+      list.push({ id: tid, x1, y1, cx, cy, x2, y2 });
+    });
+    return list;
+  }
+
+  function quadPt(x1, y1, cx, cy, x2, y2, t) {
+    const mt = 1 - t;
+    return {
+      x: mt * mt * x1 + 2 * mt * t * cx + t * t * x2,
+      y: mt * mt * y1 + 2 * mt * t * cy + t * t * y2,
+    };
+  }
+
+  function subQuadPath(x1, y1, cx, cy, x2, y2, t0, t1) {
+    const q0 = quadPt(x1, y1, cx, cy, x2, y2, t0);
+    const q2 = quadPt(x1, y1, cx, cy, x2, y2, t1);
+    const mt0 = 1 - t0;
+    const mt1 = 1 - t1;
+    const q1x = mt0 * mt1 * x1 + (mt0 * t1 + t0 * mt1) * cx + t0 * t1 * x2;
+    const q1y = mt0 * mt1 * y1 + (mt0 * t1 + t0 * mt1) * cy + t0 * t1 * y2;
+    return 'M ' + q0.x.toFixed(1) + ' ' + q0.y.toFixed(1) +
+      ' Q ' + q1x.toFixed(1) + ' ' + q1y.toFixed(1) +
+      ' ' + q2.x.toFixed(1) + ' ' + q2.y.toFixed(1);
+  }
+
+  function drawEffectBeams(step, withBurst) {
+    clearArrow();
+    const trajs = getEffectTrajectories(step);
+    if (!trajs.length) return;
+    const c = effectMeta(step).colors;
+    let body =
+      '<defs>' +
+        '<filter id="rp-eff-glow" x="-40%" y="-40%" width="180%" height="180%">' +
+          '<feGaussianBlur stdDeviation="4" result="blur" />' +
+          '<feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge>' +
+        '</filter>' +
+        '<marker id="rp-eff-arrow" markerUnits="userSpaceOnUse" markerWidth="16" markerHeight="12" refX="13" refY="6" orient="auto">' +
+          '<polygon points="0 1, 15 6, 0 11, 3.5 6" fill="' + c.core + '" />' +
+        '</marker>' +
+      '</defs>';
+    trajs.forEach(trj => {
+      const d = subQuadPath(trj.x1, trj.y1, trj.cx, trj.cy, trj.x2, trj.y2, 0.08, 0.82);
+      body +=
+        '<path d="' + d + '" fill="none" stroke="' + c.glow + '" stroke-width="9" stroke-linecap="round" opacity="0.34" filter="url(#rp-eff-glow)" />' +
+        '<path d="' + d + '" fill="none" stroke="' + c.main + '" stroke-width="3.8" stroke-linecap="round" opacity="0.92" marker-end="url(#rp-eff-arrow)" />' +
+        '<path d="' + d + '" fill="none" stroke="' + c.core + '" stroke-width="1.5" stroke-linecap="round" opacity="0.88" />';
+      if (withBurst) {
+        body +=
+          '<circle cx="' + trj.x2.toFixed(1) + '" cy="' + trj.y2.toFixed(1) + '" r="28" fill="none" stroke="' + c.ring + '" stroke-width="3.5" opacity="0.85" filter="url(#rp-eff-glow)" />' +
+          '<circle cx="' + trj.x2.toFixed(1) + '" cy="' + trj.y2.toFixed(1) + '" r="14" fill="' + c.core + '" opacity="0.55" filter="url(#rp-eff-glow)" />';
+      }
+    });
+    elSvg.innerHTML = body;
+  }
+
+  function animateEffectProjectiles(step, onImpact) {
+    const trajs = getEffectTrajectories(step);
+    if (!trajs.length) {
+      if (onImpact) onImpact();
+      return;
+    }
+    const c = effectMeta(step).colors;
+    const flyDur = Math.max(120, 380 / speed);
+    const burstDur = Math.max(90, 220 / speed);
+    const startTs = performance.now();
+    const defs =
+      '<defs>' +
+        '<filter id="rp-eff-glow" x="-50%" y="-50%" width="200%" height="200%">' +
+          '<feGaussianBlur stdDeviation="4.5" result="blur" />' +
+          '<feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge>' +
+        '</filter>' +
+      '</defs>';
+
+    function frameFly(now) {
+      const raw = Math.min(1, (now - startTs) / flyDur);
+      const p = Math.pow(raw, 1.25);
+      const tailStart = Math.max(0, p - 0.44);
+      let svg = defs;
+      if (raw < 0.45) {
+        const sProg = raw / 0.45;
+        const sr = 12 + sProg * 28;
+        const sop = (1 - sProg) * 0.85;
+        svg += '<circle cx="' + trajs[0].x1.toFixed(1) + '" cy="' + trajs[0].y1.toFixed(1) + '" r="' + sr.toFixed(1) +
+          '" fill="none" stroke="' + c.ring + '" stroke-width="3" opacity="' + sop.toFixed(2) + '" filter="url(#rp-eff-glow)" />';
+      }
+      trajs.forEach(trj => {
+        const fullD = 'M ' + trj.x1.toFixed(1) + ' ' + trj.y1.toFixed(1) +
+          ' Q ' + trj.cx.toFixed(1) + ' ' + trj.cy.toFixed(1) +
+          ' ' + trj.x2.toFixed(1) + ' ' + trj.y2.toFixed(1);
+        const tailD = subQuadPath(trj.x1, trj.y1, trj.cx, trj.cy, trj.x2, trj.y2, tailStart, p);
+        const head = quadPt(trj.x1, trj.y1, trj.cx, trj.cy, trj.x2, trj.y2, p);
+        const spark = quadPt(trj.x1, trj.y1, trj.cx, trj.cy, trj.x2, trj.y2, Math.max(0, p - 0.14));
+        svg +=
+          '<path d="' + fullD + '" fill="none" stroke="' + c.glow + '" stroke-width="2" stroke-dasharray="5 7" opacity="0.32" />' +
+          '<path d="' + tailD + '" fill="none" stroke="' + c.glow + '" stroke-width="11" stroke-linecap="round" opacity="0.45" filter="url(#rp-eff-glow)" />' +
+          '<path d="' + tailD + '" fill="none" stroke="' + c.main + '" stroke-width="5" stroke-linecap="round" opacity="0.95" />' +
+          '<path d="' + tailD + '" fill="none" stroke="' + c.core + '" stroke-width="2.2" stroke-linecap="round" opacity="0.95" />' +
+          '<circle cx="' + spark.x.toFixed(1) + '" cy="' + spark.y.toFixed(1) + '" r="4.5" fill="' + c.ring + '" opacity="0.85" />' +
+          '<circle cx="' + head.x.toFixed(1) + '" cy="' + head.y.toFixed(1) + '" r="13" fill="' + c.glow + '" opacity="0.55" filter="url(#rp-eff-glow)" />' +
+          '<circle cx="' + head.x.toFixed(1) + '" cy="' + head.y.toFixed(1) + '" r="7" fill="' + c.core + '" />';
+      });
+      elSvg.innerHTML = svg;
+
+      if (raw < 1) {
+        schedRaf(frameFly);
+      } else {
+        if (onImpact) onImpact();
+        const impactTs = performance.now();
+        function frameBurst(bNow) {
+          const b = Math.min(1, (bNow - impactTs) / burstDur);
+          let bSvg = defs;
+          trajs.forEach(trj => {
+            const fullD = 'M ' + trj.x1.toFixed(1) + ' ' + trj.y1.toFixed(1) +
+              ' Q ' + trj.cx.toFixed(1) + ' ' + trj.cy.toFixed(1) +
+              ' ' + trj.x2.toFixed(1) + ' ' + trj.y2.toFixed(1);
+            const rOuter = 12 + b * 44;
+            const rInner = 8 + b * 22;
+            const op = (1 - b) * 0.92;
+            bSvg +=
+              '<path d="' + fullD + '" fill="none" stroke="' + c.main + '" stroke-width="3.5" stroke-linecap="round" opacity="' + (0.78 - b * 0.35).toFixed(2) + '" />' +
+              '<circle cx="' + trj.x2.toFixed(1) + '" cy="' + trj.y2.toFixed(1) + '" r="' + rOuter.toFixed(1) + '" fill="none" stroke="' + c.ring + '" stroke-width="' + (4.5 - b * 3).toFixed(1) + '" opacity="' + op.toFixed(2) + '" filter="url(#rp-eff-glow)" />' +
+              '<circle cx="' + trj.x2.toFixed(1) + '" cy="' + trj.y2.toFixed(1) + '" r="' + rInner.toFixed(1) + '" fill="' + c.core + '" opacity="' + ((1 - b) * 0.65).toFixed(2) + '" />';
+          });
+          elSvg.innerHTML = bSvg;
+          if (b < 1) schedRaf(frameBurst);
+          else drawEffectBeams(step, false);
+        }
+        schedRaf(frameBurst);
+      }
+    }
+    schedRaf(frameFly);
+  }
+
   function stepLabelHtml(step, atkNum) {
     if (step.kind === 'start') {
       return '<span class="rlog-side sys">' + esc(tr.tag_start) + '</span> ' +
@@ -3713,6 +4190,23 @@ COMBAT_REPLAY_JS = r"""
       }
       return '<span class="rlog-side opp">' + esc(tr.tag_end) + '</span> ' +
         esc(fmt(tr.msg_loss, { dmg: step.dmg }));
+    }
+    if (step.kind === 'effect_damage') {
+      const meta = effectMeta(step);
+      const sideTxt = step.side === 'ME' ? tr.tag_me : tr.tag_opp;
+      const srcStatHtml = step.sStat ? ' (' + esc(step.sStat) + ')' : '';
+      const targets = step.targets || [];
+      let tgtHtml = '';
+      if (targets.length === 1) {
+        const t = targets[0];
+        const tStatHtml = t.stat ? ' (' + esc(t.stat) + ')' : '';
+        const hitTxt = t.dmg > 0 ? ' [-' + t.dmg + ']' : (t.shield ? ' [' + tr.shield_pop + ']' : '');
+        tgtHtml = '<strong>' + esc(t.name) + '</strong>' + tStatHtml + esc(hitTxt);
+      } else if (targets.length > 1) {
+        tgtHtml = '<strong>' + esc(fmt(tr.targets_count || '{n}', { n: targets.length })) + '</strong>';
+      }
+      return '<span class="rlog-side ' + meta.badgeCls + '">' + esc(meta.tagLabel) + ' ' + esc(sideTxt) + '</span> ' +
+        '<strong>' + esc(step.sName) + '</strong>' + srcStatHtml + ' ⚡→ ' + tgtHtml;
     }
     const sideCls = step.side === 'ME' ? 'me' : 'opp';
     const sideTxt = step.side === 'ME' ? tr.tag_me : tr.tag_opp;
@@ -3747,10 +4241,18 @@ COMBAT_REPLAY_JS = r"""
       item.className = 'rlog-item';
       item.dataset.stepIdx = idx;
       let subHtml = '';
-      if (step.kind === 'attack') {
+      if (step.kind === 'attack' || step.kind === 'effect_damage') {
         const chips = [];
         const dmgList = step.damages || [];
-        if (dmgList.length > 2) chips.push('<span class="rlog-chip">' + esc(fmt(tr.multi_hit, { n: dmgList.length })) + '</span>');
+        if (step.kind === 'attack') {
+          if (dmgList.length > 2) chips.push('<span class="rlog-chip">' + esc(fmt(tr.multi_hit, { n: dmgList.length })) + '</span>');
+        } else {
+          if (dmgList.length > 1) {
+            chips.push('<span class="rlog-chip avenge">' + esc(fmt(tr.multi_hit, { n: dmgList.length })) + '</span>');
+          } else if (dmgList.length === 1) {
+            chips.push('<span class="rlog-chip avenge">' + esc(fmt(tr.effect_dmg_log || '⚡ -{dmg}', { dmg: dmgList[0].dmg })) + '</span>');
+          }
+        }
         if (step.shields && step.shields.length) chips.push('<span class="rlog-chip sh">' + esc(fmt(tr.shield_pop_log, { n: step.shields.length })) + '</span>');
         if (step.died && step.died.length) chips.push('<span class="rlog-chip dead">💀 ' + step.died.map(d => esc(d.name)).join(sep) + '</span>');
         if (step.summoned && step.summoned.length) chips.push('<span class="rlog-chip sum">' + esc(fmt(tr.summon_log, { names: step.summoned.map(s => s.name).join(sep) })) + '</span>');
@@ -3807,7 +4309,44 @@ COMBAT_REPLAY_JS = r"""
       });
       renderBoard(elOppBoard, step.oppBefore, opts);
       renderBoard(elMyBoard, step.myBefore, opts);
-      requestAnimationFrame(() => drawAttackArrow(step.attacker, step.defender, step.side));
+      schedRaf(() => drawAttackArrow(step.attacker, step.defender, step.side));
+    } else {
+      renderBoard(elOppBoard, step.oppAfter, diffOpts(step.oppBefore, step.oppAfter));
+      renderBoard(elMyBoard, step.myAfter, diffOpts(step.myBefore, step.myAfter));
+    }
+  }
+
+  function renderEffectPhase(step, phase, skipBeam) {
+    if (!skipBeam) clearArrow();
+    elPhaseBefore.classList.toggle('active', phase === 'before');
+    elPhaseAfter.classList.toggle('active', phase === 'after');
+    if (phase === 'before') {
+      const meta = effectMeta(step);
+      const dmgMap = {};
+      (step.damages || []).forEach(d => { dmgMap[d.id] = d.dmg; });
+      const shieldSet = new Set(step.shields || []);
+      const diedSet = new Set((step.died || []).map(d => d.id));
+      const targetSet = new Set((step.targets || []).map(t => t.id));
+      const opts = {};
+      step.myBefore.concat(step.oppBefore).forEach(m => {
+        const isSrc = m.id === step.source;
+        const dmg = dmgMap[m.id] || 0;
+        const isTgt = targetSet.has(m.id) || dmg > 0 || shieldSet.has(m.id);
+        opts[m.id] = {
+          avengeSrc: isSrc && meta.isAvenge,
+          effectSrc: isSrc && !meta.isAvenge,
+          sourceFloat: isSrc ? meta.floatLabel : '',
+          sourceFloatCls: meta.floatCls,
+          effectTarget: isTgt,
+          hit: dmg > 0 || shieldSet.has(m.id),
+          dmgFloat: dmg > 0 ? dmg : 0,
+          shieldFloat: shieldSet.has(m.id),
+          dying: diedSet.has(m.id),
+        };
+      });
+      renderBoard(elOppBoard, step.oppBefore, opts);
+      renderBoard(elMyBoard, step.myBefore, opts);
+      if (!skipBeam) schedRaf(() => drawEffectBeams(step, false));
     } else {
       renderBoard(elOppBoard, step.oppAfter, diffOpts(step.oppBefore, step.oppAfter));
       renderBoard(elMyBoard, step.myAfter, diffOpts(step.myBefore, step.myAfter));
@@ -3838,9 +4377,18 @@ COMBAT_REPLAY_JS = r"""
     elActionText.innerHTML = stepLabelHtml(step, atkNum);
 
     const isAtk = step.kind === 'attack';
-    elPhaseBefore.style.display = isAtk ? '' : 'none';
-    elPhaseAfter.style.display = isAtk ? '' : 'none';
-    elReplayStep.style.display = isAtk ? '' : 'none';
+    const isEff = step.kind === 'effect_damage';
+    const hasPhase = isAtk || isEff;
+    elPhaseBefore.style.display = hasPhase ? '' : 'none';
+    elPhaseAfter.style.display = hasPhase ? '' : 'none';
+    elReplayStep.style.display = hasPhase ? '' : 'none';
+    if (isEff) {
+      elPhaseBefore.textContent = tr.effect_before || tr.phase_before || 'Before';
+      elPhaseAfter.textContent = tr.effect_after || tr.phase_after || 'After';
+    } else if (isAtk) {
+      elPhaseBefore.textContent = tr.phase_before || 'Before';
+      elPhaseAfter.textContent = tr.phase_after || 'After';
+    }
 
     const oppBurst = (step.kind === 'hero_attack' && step.side === 'ME') ? step.dmg : 0;
     const myBurst = (step.kind === 'hero_attack' && step.side === 'OPP') ? step.dmg : 0;
@@ -3868,6 +4416,40 @@ COMBAT_REPLAY_JS = r"""
       return;
     }
 
+    if (isEff) {
+      if (animate) {
+        const meta = effectMeta(step);
+        const preOpts = {};
+        if (step.source) {
+          preOpts[step.source] = {
+            avengeSrc: meta.isAvenge,
+            effectSrc: !meta.isAvenge,
+            sourceFloat: meta.floatLabel,
+            sourceFloatCls: meta.floatCls,
+          };
+        }
+        (step.targets || []).forEach(t => {
+          preOpts[t.id] = Object.assign({}, preOpts[t.id], { effectTarget: true });
+        });
+        renderBoard(elOppBoard, step.oppBefore, preOpts);
+        renderBoard(elMyBoard, step.myBefore, preOpts);
+        elPhaseBefore.classList.add('active');
+        elPhaseAfter.classList.remove('active');
+        schedRaf(() => {
+          animateEffectProjectiles(step, () => {
+            renderEffectPhase(step, 'before', true);
+            sched(() => {
+              renderEffectPhase(step, 'after', false);
+              if (playing) sched(advanceAuto, 820);
+            }, 720);
+          });
+        });
+      } else {
+        renderEffectPhase(step, 'after', false);
+      }
+      return;
+    }
+
     if (animate) {
       const preOpts = {};
       preOpts[step.attacker] = { attacker: true };
@@ -3876,7 +4458,7 @@ COMBAT_REPLAY_JS = r"""
       renderBoard(elMyBoard, step.myBefore, preOpts);
       elPhaseBefore.classList.add('active');
       elPhaseAfter.classList.remove('active');
-      requestAnimationFrame(() => {
+      schedRaf(() => {
         const info = drawAttackArrow(step.attacker, step.defender, step.side);
         if (info && info.aEl) {
           info.aEl.style.transform = 'translate(' + info.dx.toFixed(1) + 'px,' + info.dy.toFixed(1) + 'px) scale(1.08)';
@@ -3964,8 +4546,20 @@ COMBAT_REPLAY_JS = r"""
   elLast.addEventListener('click', () => { stopPlay(); const c = replays[currentKey]; if (c) goToStep(c.steps.length - 1, false); });
   elPlay.addEventListener('click', () => { if (playing) stopPlay(); else startPlay(); });
   elScrubber.addEventListener('input', () => { stopPlay(); goToStep(Number(elScrubber.value), false); });
-  elPhaseBefore.addEventListener('click', () => { stopPlay(); const s = replays[currentKey] && replays[currentKey].steps[currentStep]; if (s && s.kind === 'attack') renderAttackPhase(s, 'before'); });
-  elPhaseAfter.addEventListener('click', () => { stopPlay(); const s = replays[currentKey] && replays[currentKey].steps[currentStep]; if (s && s.kind === 'attack') renderAttackPhase(s, 'after'); });
+  elPhaseBefore.addEventListener('click', () => {
+    stopPlay();
+    const s = replays[currentKey] && replays[currentKey].steps[currentStep];
+    if (!s) return;
+    if (s.kind === 'attack') renderAttackPhase(s, 'before');
+    else if (s.kind === 'effect_damage') renderEffectPhase(s, 'before', false);
+  });
+  elPhaseAfter.addEventListener('click', () => {
+    stopPlay();
+    const s = replays[currentKey] && replays[currentKey].steps[currentStep];
+    if (!s) return;
+    if (s.kind === 'attack') renderAttackPhase(s, 'after');
+    else if (s.kind === 'effect_damage') renderEffectPhase(s, 'after', false);
+  });
   elReplayStep.addEventListener('click', () => { stopPlay(); goToStep(currentStep, true); });
   speedBtns.forEach(btn => btn.addEventListener('click', () => {
     speed = Number(btn.dataset.speed) || 1;
@@ -4036,6 +4630,47 @@ def localize_combat_replay(replay, game_idx, turn_num, by_card_id, fallback_unkn
                 "dName": res_name(st.get("dCid", ""), st.get("dName", "")),
                 "aStat": st.get("aStat", ""),
                 "dStat": st.get("dStat", ""),
+                "damages": st.get("damages", []),
+                "shields": st.get("shields", []),
+                "myBefore": [loc_minion(m) for m in st.get("myBefore", [])],
+                "oppBefore": [loc_minion(m) for m in st.get("oppBefore", [])],
+                "myAfter": [loc_minion(m) for m in st.get("myAfter", [])],
+                "oppAfter": [loc_minion(m) for m in st.get("oppAfter", [])],
+                "died": [loc_ref(d) for d in st.get("died", [])],
+                "summoned": [loc_ref(s) for s in st.get("summoned", [])],
+            }
+            steps.append(ns)
+        elif kind == "effect_damage":
+            s_cid = st.get("sCid", "")
+            trigger_type = st.get("triggerType") or "effect"
+            if trigger_type == "effect" and s_cid:
+                s_entry = lookup_card_entry(s_cid, by_card_id)
+                if s_entry and s_entry.get("text"):
+                    s_txt = s_entry["text"]
+                    s_txt_l = s_txt.lower()
+                    if "仇討" in s_txt or "avenge (" in s_txt_l or "avenge(" in s_txt_l:
+                        trigger_type = "avenge"
+            loc_targets = []
+            for t in st.get("targets", []):
+                loc_targets.append(
+                    {
+                        "id": t.get("id"),
+                        "name": res_name(t.get("cid", ""), t.get("name", "")),
+                        "stat": t.get("stat", ""),
+                        "side": t.get("side"),
+                        "dmg": t.get("dmg", 0),
+                        "shield": bool(t.get("shield")),
+                    }
+                )
+            ns = {
+                "kind": "effect_damage",
+                "triggerType": trigger_type,
+                "side": st.get("side"),
+                "source": st.get("source"),
+                "sCid": s_cid,
+                "sName": res_name(s_cid, st.get("sName", "")),
+                "sStat": st.get("sStat", ""),
+                "targets": loc_targets,
                 "damages": st.get("damages", []),
                 "shields": st.get("shields", []),
                 "myBefore": [loc_minion(m) for m in st.get("myBefore", [])],
@@ -5555,11 +6190,18 @@ def generate_html(
             "opp_hero": tr["replay_opp_hero"],
             "my_hero": tr["replay_my_hero"],
             "empty_board": tr["replay_empty_board"],
+            "phase_before": tr["replay_phase_before"],
+            "phase_after": tr["replay_phase_after"],
+            "effect_before": tr["replay_effect_before"],
+            "effect_after": tr["replay_effect_after"],
             "tag_start": tr["replay_tag_start"],
             "tag_soc": tr["replay_tag_soc"],
             "tag_end": tr["replay_tag_end"],
             "tag_me": tr["replay_tag_me"],
             "tag_opp": tr["replay_tag_opp"],
+            "tag_avenge": tr["replay_tag_avenge"],
+            "tag_deathrattle": tr["replay_tag_deathrattle"],
+            "tag_effect": tr["replay_tag_effect"],
             "msg_start": tr["replay_msg_start"],
             "msg_soc": tr["replay_msg_soc"],
             "msg_win": tr["replay_msg_win"],
@@ -5567,6 +6209,11 @@ def generate_html(
             "shield_pop": tr["replay_shield_pop"],
             "shield_pop_log": tr["replay_shield_pop_log"],
             "multi_hit": tr["replay_multi_hit"],
+            "float_avenge": tr["replay_float_avenge"],
+            "float_deathrattle": tr["replay_float_deathrattle"],
+            "float_effect": tr["replay_float_effect"],
+            "targets_count": tr["replay_targets_count"],
+            "effect_dmg_log": tr["replay_effect_dmg_log"],
             "dead": tr["replay_dead"],
             "summon": tr["replay_summon"],
             "summon_log": tr["replay_summon_log"],
