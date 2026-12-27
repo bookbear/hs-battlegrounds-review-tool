@@ -1743,6 +1743,307 @@ class TestCombatReplay(unittest.TestCase):
         self.assertIn("戦闘: 勝利(+3)", ai_doc)
         self.assertNotIn("combat-replay", ai_doc)
 
+    def test_avenge_damage_kill_shield_pop_chain_and_render(self):
+        lines = [
+            "D 12:00:00.000 GameState.DebugPrintPower() - CREATE_GAME",
+            "D 12:00:00.001 GameState.DebugPrintPower() -     Player EntityID=2 PlayerID=1 GameAccountId=[hi=1 lo=12345]",
+            "D 12:00:00.002 GameState.DebugPrintPower() -     Player EntityID=3 PlayerID=2 GameAccountId=[hi=0 lo=0]",
+            "D 12:00:00.003 GameState.DebugPrintGame() - PlayerID=1, PlayerName=TestPlayer#1234",
+            "D 12:00:00.004 GameState.DebugPrintGame() - GameType=GT_BATTLEGROUNDS",
+            "D 12:00:00.005 GameState.DebugPrintPower() - FULL_ENTITY - Creating ID=10 CardID=TB_BaconShop_HERO_43",
+            "D 12:00:00.006 GameState.DebugPrintPower() -     tag=CONTROLLER value=1",
+            "D 12:00:00.007 GameState.DebugPrintPower() -     tag=CARDTYPE value=HERO",
+            "D 12:00:00.008 GameState.DebugPrintPower() -     tag=ZONE value=PLAY",
+            "D 12:00:00.009 GameState.DebugPrintPower() -     tag=HEALTH value=30",
+            "D 12:00:00.010 GameState.DebugPrintPower() - TAG_CHANGE Entity=TestPlayer#1234 tag=HERO_ENTITY value=10",
+            "D 12:00:00.011 GameState.DebugPrintPower() - FULL_ENTITY - Creating ID=20 CardID=TB_BaconShopBob",
+            "D 12:00:00.012 GameState.DebugPrintPower() -     tag=CONTROLLER value=2",
+            "D 12:00:00.013 GameState.DebugPrintPower() -     tag=CARDTYPE value=HERO",
+            "D 12:00:00.014 GameState.DebugPrintPower() -     tag=ZONE value=PLAY",
+            # Turn 1 Recruit
+            "D 12:00:01.000 GameState.DebugPrintPower() - TAG_CHANGE Entity=TestPlayer#1234 tag=CURRENT_PLAYER value=1",
+            "D 12:00:01.001 GameState.DebugPrintPower() - TAG_CHANGE Entity=TestPlayer#1234 tag=TURN value=1",
+            "D 12:00:01.002 GameState.DebugPrintPower() - FULL_ENTITY - Creating ID=101 CardID=BG_Minion_01",
+            "D 12:00:01.003 GameState.DebugPrintPower() -     tag=CONTROLLER value=1",
+            "D 12:00:01.004 GameState.DebugPrintPower() -     tag=CARDTYPE value=MINION",
+            "D 12:00:01.005 GameState.DebugPrintPower() -     tag=ZONE value=PLAY",
+            "D 12:00:01.006 GameState.DebugPrintPower() -     tag=ZONE_POSITION value=1",
+            "D 12:00:01.007 GameState.DebugPrintPower() -     tag=ATK value=2",
+            "D 12:00:01.008 GameState.DebugPrintPower() -     tag=HEALTH value=2",
+            "D 12:00:01.010 GameState.DebugPrintPower() - FULL_ENTITY - Creating ID=102 CardID=BG37_510",
+            "D 12:00:01.011 GameState.DebugPrintPower() -     tag=CONTROLLER value=1",
+            "D 12:00:01.012 GameState.DebugPrintPower() -     tag=CARDTYPE value=MINION",
+            "D 12:00:01.013 GameState.DebugPrintPower() -     tag=ZONE value=PLAY",
+            "D 12:00:01.014 GameState.DebugPrintPower() -     tag=ZONE_POSITION value=2",
+            "D 12:00:01.015 GameState.DebugPrintPower() -     tag=ATK value=80",
+            "D 12:00:01.016 GameState.DebugPrintPower() -     tag=HEALTH value=45",
+            "D 12:00:01.017 GameState.DebugPrintPower() -     tag=DIVINE_SHIELD value=1",
+            "D 12:00:01.018 GameState.DebugPrintPower() -     tag=AVENGE value=1",
+            "D 12:00:01.020 GameState.DebugPrintPower() - TAG_CHANGE Entity=GameEntity tag=STEP value=MAIN_ACTION",
+            # Combat starts
+            "D 12:00:02.000 GameState.DebugPrintPower() - TAG_CHANGE Entity=TestPlayer#1234 tag=CURRENT_PLAYER value=0",
+            "D 12:00:02.001 GameState.DebugPrintPower() - TAG_CHANGE Entity=GameEntity tag=BOARD_VISUAL_STATE value=2",
+            "D 12:00:02.002 GameState.DebugPrintPower() - TAG_CHANGE Entity=20 tag=ZONE value=SETASIDE",
+            "D 12:00:02.003 GameState.DebugPrintPower() - FULL_ENTITY - Creating ID=30 CardID=BG28_HERO_801",
+            "D 12:00:02.004 GameState.DebugPrintPower() -     tag=CONTROLLER value=2",
+            "D 12:00:02.005 GameState.DebugPrintPower() -     tag=CARDTYPE value=HERO",
+            "D 12:00:02.006 GameState.DebugPrintPower() -     tag=ZONE value=PLAY",
+            "D 12:00:02.007 GameState.DebugPrintPower() -     tag=HEALTH value=30",
+            # Opp 201 (10/10 DS), Opp 202 (50/60 Reborn), Opp 203 (Mechano-Tank BG21_023, no AVENGE tag)
+            "D 12:00:02.010 GameState.DebugPrintPower() - FULL_ENTITY - Creating ID=201 CardID=BG_Minion_03",
+            "D 12:00:02.011 GameState.DebugPrintPower() -     tag=CONTROLLER value=2",
+            "D 12:00:02.012 GameState.DebugPrintPower() -     tag=CARDTYPE value=MINION",
+            "D 12:00:02.013 GameState.DebugPrintPower() -     tag=ZONE value=PLAY",
+            "D 12:00:02.014 GameState.DebugPrintPower() -     tag=ZONE_POSITION value=1",
+            "D 12:00:02.015 GameState.DebugPrintPower() -     tag=ATK value=10",
+            "D 12:00:02.016 GameState.DebugPrintPower() -     tag=HEALTH value=10",
+            "D 12:00:02.017 GameState.DebugPrintPower() -     tag=DIVINE_SHIELD value=1",
+            "D 12:00:02.020 GameState.DebugPrintPower() - FULL_ENTITY - Creating ID=202 CardID=BG_Minion_04",
+            "D 12:00:02.021 GameState.DebugPrintPower() -     tag=CONTROLLER value=2",
+            "D 12:00:02.022 GameState.DebugPrintPower() -     tag=CARDTYPE value=MINION",
+            "D 12:00:02.023 GameState.DebugPrintPower() -     tag=ZONE value=PLAY",
+            "D 12:00:02.024 GameState.DebugPrintPower() -     tag=ZONE_POSITION value=2",
+            "D 12:00:02.025 GameState.DebugPrintPower() -     tag=ATK value=50",
+            "D 12:00:02.026 GameState.DebugPrintPower() -     tag=HEALTH value=60",
+            "D 12:00:02.027 GameState.DebugPrintPower() -     tag=REBORN value=1",
+            "D 12:00:02.030 GameState.DebugPrintPower() - FULL_ENTITY - Creating ID=203 CardID=BG21_023",
+            "D 12:00:02.031 GameState.DebugPrintPower() -     tag=CONTROLLER value=2",
+            "D 12:00:02.032 GameState.DebugPrintPower() -     tag=CARDTYPE value=MINION",
+            "D 12:00:02.033 GameState.DebugPrintPower() -     tag=ZONE value=PLAY",
+            "D 12:00:02.034 GameState.DebugPrintPower() -     tag=ZONE_POSITION value=3",
+            "D 12:00:02.035 GameState.DebugPrintPower() -     tag=ATK value=5",
+            "D 12:00:02.036 GameState.DebugPrintPower() -     tag=HEALTH value=5",
+            "D 12:00:02.040 GameState.DebugPrintPower() - TAG_CHANGE Entity=GameEntity tag=STEP value=MAIN_START",
+            # Attack 1: My 101 attacks Opp 201 -> 201 loses DS, 101 takes 10 and dies
+            "D 12:00:02.100 GameState.DebugPrintPower() - BLOCK_START BlockType=ATTACK Entity=[entityName=地霊術師 id=101 zone=PLAY zonePos=1 cardId=BG_Minion_01 player=1]",
+            "D 12:00:02.101 GameState.DebugPrintPower() -     TAG_CHANGE Entity=GameEntity tag=PROPOSED_ATTACKER value=101",
+            "D 12:00:02.102 GameState.DebugPrintPower() -     TAG_CHANGE Entity=GameEntity tag=PROPOSED_DEFENDER value=201",
+            "D 12:00:02.103 GameState.DebugPrintPower() -     TAG_CHANGE Entity=101 tag=ATTACKING value=1",
+            "D 12:00:02.104 GameState.DebugPrintPower() -     TAG_CHANGE Entity=201 tag=DEFENDING value=1",
+            "D 12:00:02.105 GameState.DebugPrintPower() -     TAG_CHANGE Entity=201 tag=DIVINE_SHIELD value=0",
+            "D 12:00:02.106 GameState.DebugPrintPower() -     META_DATA - Meta=DAMAGE Data=10 InfoCount=1",
+            "D 12:00:02.107 GameState.DebugPrintPower() -         Info[0] = 101",
+            "D 12:00:02.108 GameState.DebugPrintPower() -     TAG_CHANGE Entity=101 tag=DAMAGE value=10",
+            "D 12:00:02.109 GameState.DebugPrintPower() - BLOCK_END",
+            # DEATHS #1: 101 dies -> My Merciless Warden (102) triggers Avenge and blasts Opp 202 for 80
+            "D 12:00:02.110 GameState.DebugPrintPower() - BLOCK_START BlockType=DEATHS Entity=GameEntity",
+            "D 12:00:02.111 GameState.DebugPrintPower() -     TAG_CHANGE Entity=101 tag=ZONE value=GRAVEYARD",
+            "D 12:00:02.112 GameState.DebugPrintPower() -     BLOCK_START BlockType=TRIGGER Entity=[entityName=無慈悲なウォーデン id=102 zone=PLAY zonePos=1 cardId=BG37_510 player=1] EffectCardId= EffectIndex=0 Target=0 SubOption=-1 TriggerKeyword=AVENGE",
+            "D 12:00:02.113 GameState.DebugPrintPower() -         TAG_CHANGE Entity=202 tag=PREDAMAGE value=80",
+            "D 12:00:02.114 GameState.DebugPrintPower() -         TAG_CHANGE Entity=202 tag=PREDAMAGE value=0",
+            "D 12:00:02.115 GameState.DebugPrintPower() -         META_DATA - Meta=DAMAGE Data=80 InfoCount=1",
+            "D 12:00:02.116 GameState.DebugPrintPower() -             Info[0] = [entityName=敵ボス id=202 zone=PLAY zonePos=2 cardId=BG_Minion_04 player=2]",
+            "D 12:00:02.117 GameState.DebugPrintPower() -         TAG_CHANGE Entity=202 tag=DAMAGE value=80",
+            "D 12:00:02.118 GameState.DebugPrintPower() -     BLOCK_END",
+            "D 12:00:02.119 GameState.DebugPrintPower() - BLOCK_END",
+            # DEATHS #2: 202 dies & Reborn spawns 204 (50/1) -> Opp Mechano-Tank (203) triggers with TriggerKeyword=TAG_NOT_SET and pops Warden 102's Divine Shield
+            "D 12:00:02.120 GameState.DebugPrintPower() - BLOCK_START BlockType=DEATHS Entity=GameEntity",
+            "D 12:00:02.121 GameState.DebugPrintPower() -     TAG_CHANGE Entity=202 tag=ZONE value=GRAVEYARD",
+            "D 12:00:02.122 GameState.DebugPrintPower() -     FULL_ENTITY - Creating ID=204 CardID=BG_Minion_04",
+            "D 12:00:02.123 GameState.DebugPrintPower() -         tag=CONTROLLER value=2",
+            "D 12:00:02.124 GameState.DebugPrintPower() -         tag=CARDTYPE value=MINION",
+            "D 12:00:02.125 GameState.DebugPrintPower() -         tag=ZONE value=PLAY",
+            "D 12:00:02.126 GameState.DebugPrintPower() -         tag=ZONE_POSITION value=2",
+            "D 12:00:02.127 GameState.DebugPrintPower() -         tag=ATK value=50",
+            "D 12:00:02.128 GameState.DebugPrintPower() -         tag=HEALTH value=1",
+            "D 12:00:02.129 GameState.DebugPrintPower() -     BLOCK_START BlockType=TRIGGER Entity=[entityName=メカーノ戦車 id=203 zone=PLAY zonePos=3 cardId=BG21_023 player=2] EffectCardId= EffectIndex=0 Target=0 SubOption=-1 TriggerKeyword=TAG_NOT_SET",
+            "D 12:00:02.130 GameState.DebugPrintPower() -         TAG_CHANGE Entity=102 tag=PREDAMAGE value=5",
+            "D 12:00:02.131 GameState.DebugPrintPower() -         TAG_CHANGE Entity=102 tag=DIVINE_SHIELD value=0",
+            "D 12:00:02.132 GameState.DebugPrintPower() -         TAG_CHANGE Entity=102 tag=PREDAMAGE value=0",
+            "D 12:00:02.133 GameState.DebugPrintPower() -     BLOCK_END",
+            "D 12:00:02.134 GameState.DebugPrintPower() - BLOCK_END",
+            # Teardown
+            "D 12:00:02.400 GameState.DebugPrintPower() - TAG_CHANGE Entity=GameEntity tag=BOARD_VISUAL_STATE value=1",
+            "D 12:00:02.401 GameState.DebugPrintPower() - TAG_CHANGE Entity=GameEntity tag=STEP value=MAIN_END",
+            "D 12:00:02.500 GameState.DebugPrintPower() - TAG_CHANGE Entity=TestPlayer#1234 tag=PLAYSTATE value=WON",
+            "D 12:00:02.501 GameState.DebugPrintPower() - TAG_CHANGE Entity=GameEntity tag=STATE value=COMPLETE",
+        ]
+        log_path = os.path.join(self.tmp_dir.name, "avenge_replay.log")
+        with open(log_path, "w", encoding="utf-8", newline="\n") as f:
+            f.write("\n".join(lines) + "\n")
+
+        games = bg_review.parse_power_log(log_path)
+        replay = games[0]["turns"][1]["combat"]["replay"]
+        self.assertIsNotNone(replay)
+        kinds = [s["kind"] for s in replay["steps"]]
+        self.assertEqual(kinds, ["start", "attack", "effect_damage", "effect_damage"])
+
+        # Step 1 (attack): 101 died, 202 is still alive before Warden triggers
+        atk1 = replay["steps"][1]
+        self.assertEqual([d["id"] for d in atk1["died"]], ["101"])
+        self.assertEqual([m["id"] for m in atk1["oppAfter"]], ["201", "202", "203"])
+
+        # Step 2 (My Warden Avenge -> kills 202, Reborn spawns 204)
+        eff1 = replay["steps"][2]
+        self.assertEqual(eff1["triggerType"], "avenge")
+        self.assertEqual(eff1["side"], "ME")
+        self.assertEqual(eff1["source"], "102")
+        self.assertEqual(eff1["sCid"], "BG37_510")
+        self.assertEqual(eff1["damages"], [{"id": "202", "dmg": 80, "side": "OPP"}])
+        self.assertEqual([d["id"] for d in eff1["died"]], ["202"])
+        self.assertEqual([s["id"] for s in eff1["summoned"]], ["204"])
+        self.assertEqual([m["id"] for m in eff1["oppAfter"]], ["201", "204", "203"])
+
+        # Step 3 (Opp Mechano-Tank -> pops Warden 102's Divine Shield; raw triggerType is "effect")
+        eff2 = replay["steps"][3]
+        self.assertEqual(eff2["triggerType"], "effect")
+        self.assertEqual(eff2["side"], "OPP")
+        self.assertEqual(eff2["source"], "203")
+        self.assertEqual(eff2["damages"], [])
+        self.assertEqual(eff2["shields"], ["102"])
+        self.assertEqual(len(eff2["targets"]), 1)
+        self.assertTrue(eff2["targets"][0]["shield"])
+        self.assertEqual(eff2["myAfter"][0]["ds"], 0)
+
+        # Localization upgrades Mechano-Tank's triggerType to "avenge" via catalog text
+        ja_cat = bg_review._build_catalog_from_cards(
+            [
+                {"id": "TB_BaconShop_HERO_43", "dbfId": 1, "name": "ブラン", "type": "HERO"},
+                {"id": "BG28_HERO_801", "dbfId": 2, "name": "スネークアイ", "type": "HERO"},
+                {"id": "BG_Minion_01", "dbfId": 10, "name": "地霊術師", "type": "MINION"},
+                {"id": "BG_Minion_03", "dbfId": 11, "name": "スカル", "type": "MINION"},
+                {"id": "BG_Minion_04", "dbfId": 12, "name": "敵ボス", "type": "MINION"},
+                {
+                    "id": "BG37_510",
+                    "dbfId": 13,
+                    "name": "無慈悲なウォーデン",
+                    "text": "仇討（4）:最も体力が高い敵のミニオンに、このミニオンの攻撃力に等しいダメージを与える。",
+                    "type": "MINION",
+                },
+                {
+                    "id": "BG21_023",
+                    "dbfId": 14,
+                    "name": "メカーノ戦車",
+                    "text": "仇討（2）:最も体力が高い敵のミニオンに5ダメージを与える。",
+                    "type": "MINION",
+                },
+            ],
+            lang="ja",
+        )
+        en_cat = bg_review._build_catalog_from_cards(
+            [
+                {"id": "TB_BaconShop_HERO_43", "dbfId": 1, "name": "Dinotamer Brann", "type": "HERO"},
+                {"id": "BG28_HERO_801", "dbfId": 2, "name": "Snake Eyes", "type": "HERO"},
+                {"id": "BG_Minion_01", "dbfId": 10, "name": "Geomancer", "type": "MINION"},
+                {"id": "BG_Minion_03", "dbfId": 11, "name": "Skull", "type": "MINION"},
+                {"id": "BG_Minion_04", "dbfId": 12, "name": "Enemy Boss", "type": "MINION"},
+                {
+                    "id": "BG37_510",
+                    "dbfId": 13,
+                    "name": "Merciless Warden",
+                    "text": "Avenge (4): Deal damage equal to this minion's Attack to the highest-Health enemy minion.",
+                    "type": "MINION",
+                },
+                {
+                    "id": "BG21_023",
+                    "dbfId": 14,
+                    "name": "Mechano-Tank",
+                    "text": "Avenge (2): Deal 5 damage to the highest-Health enemy minion.",
+                    "type": "MINION",
+                },
+            ],
+            lang="en",
+        )
+
+        loc_ja = bg_review.localize_combat_replay(replay, 1, 1, ja_cat["by_card_id"], "不明")
+        loc_en = bg_review.localize_combat_replay(replay, 1, 1, en_cat["by_card_id"], "Unknown")
+        self.assertEqual(loc_ja["steps"][3]["triggerType"], "avenge")
+        self.assertEqual(loc_en["steps"][3]["triggerType"], "avenge")
+        self.assertEqual(loc_en["steps"][2]["sName"], "Merciless Warden")
+        self.assertEqual(loc_en["steps"][3]["sName"], "Mechano-Tank")
+
+        # HTML generation embeds effect_damage step + projectile animation JS/CSS
+        ja_html = os.path.join(self.tmp_dir.name, "avenge_ja.html")
+        en_html = os.path.join(self.tmp_dir.name, "avenge_en.html")
+        bg_review.generate_html(games, ja_html, card_catalog=ja_cat, lang="ja", offline=True)
+        bg_review.generate_html(games, en_html, card_catalog=en_cat, lang="en", offline=True)
+        with open(ja_html, encoding="utf-8") as f:
+            ja_doc = f.read()
+        self.assertIn('"kind":"effect_damage"', ja_doc)
+        self.assertIn('"triggerType":"avenge"', ja_doc)
+        self.assertIn("animateEffectProjectiles", ja_doc)
+        self.assertIn("⚡ 仇討ち", ja_doc)
+        self.assertIn("無慈悲なウォーデン", ja_doc)
+
+        with open(en_html, encoding="utf-8") as f:
+            en_doc = f.read()
+        self.assertIn("⚡ Avenge", en_doc)
+        self.assertIn("Merciless Warden", en_doc)
+        self.assertIn("Mechano-Tank", en_doc)
+
+    def test_avenge_damage_enchantment_source_and_tag_damage_fallback(self):
+        lines = [
+            "D 12:00:00.000 GameState.DebugPrintPower() - CREATE_GAME",
+            "D 12:00:00.001 GameState.DebugPrintPower() -     Player EntityID=2 PlayerID=1 GameAccountId=[hi=1 lo=12345]",
+            "D 12:00:00.002 GameState.DebugPrintPower() -     Player EntityID=3 PlayerID=2 GameAccountId=[hi=0 lo=0]",
+            "D 12:00:00.003 GameState.DebugPrintGame() - PlayerID=1, PlayerName=TestPlayer#1234",
+            "D 12:00:00.004 GameState.DebugPrintGame() - GameType=GT_BATTLEGROUNDS",
+            "D 12:00:00.005 GameState.DebugPrintPower() - FULL_ENTITY - Creating ID=10 CardID=TB_BaconShop_HERO_43",
+            "D 12:00:00.006 GameState.DebugPrintPower() -     tag=CONTROLLER value=1",
+            "D 12:00:00.007 GameState.DebugPrintPower() -     tag=CARDTYPE value=HERO",
+            "D 12:00:00.008 GameState.DebugPrintPower() -     tag=ZONE value=PLAY",
+            "D 12:00:00.009 GameState.DebugPrintPower() -     tag=HEALTH value=30",
+            "D 12:00:00.010 GameState.DebugPrintPower() - TAG_CHANGE Entity=TestPlayer#1234 tag=HERO_ENTITY value=10",
+            "D 12:00:00.011 GameState.DebugPrintPower() - FULL_ENTITY - Creating ID=20 CardID=TB_BaconShopBob",
+            "D 12:00:00.012 GameState.DebugPrintPower() -     tag=CONTROLLER value=2",
+            "D 12:00:00.013 GameState.DebugPrintPower() -     tag=CARDTYPE value=HERO",
+            "D 12:00:00.014 GameState.DebugPrintPower() -     tag=ZONE value=PLAY",
+            "D 12:00:01.000 GameState.DebugPrintPower() - TAG_CHANGE Entity=TestPlayer#1234 tag=CURRENT_PLAYER value=1",
+            "D 12:00:01.001 GameState.DebugPrintPower() - TAG_CHANGE Entity=TestPlayer#1234 tag=TURN value=1",
+            "D 12:00:01.002 GameState.DebugPrintPower() - FULL_ENTITY - Creating ID=102 CardID=BG37_510",
+            "D 12:00:01.003 GameState.DebugPrintPower() -     tag=CONTROLLER value=1",
+            "D 12:00:01.004 GameState.DebugPrintPower() -     tag=CARDTYPE value=MINION",
+            "D 12:00:01.005 GameState.DebugPrintPower() -     tag=ZONE value=PLAY",
+            "D 12:00:01.006 GameState.DebugPrintPower() -     tag=ZONE_POSITION value=1",
+            "D 12:00:01.007 GameState.DebugPrintPower() -     tag=ATK value=30",
+            "D 12:00:01.008 GameState.DebugPrintPower() -     tag=HEALTH value=20",
+            "D 12:00:01.010 GameState.DebugPrintPower() - FULL_ENTITY - Creating ID=150 CardID=BG37_510e",
+            "D 12:00:01.011 GameState.DebugPrintPower() -     tag=CONTROLLER value=1",
+            "D 12:00:01.012 GameState.DebugPrintPower() -     tag=CARDTYPE value=ENCHANTMENT",
+            "D 12:00:01.013 GameState.DebugPrintPower() -     tag=ZONE value=PLAY",
+            "D 12:00:01.014 GameState.DebugPrintPower() -     tag=ATTACHED value=102",
+            "D 12:00:01.015 GameState.DebugPrintPower() -     tag=AVENGE_CURRENT value=1",
+            "D 12:00:01.020 GameState.DebugPrintPower() - TAG_CHANGE Entity=GameEntity tag=STEP value=MAIN_ACTION",
+            # Combat
+            "D 12:00:02.000 GameState.DebugPrintPower() - TAG_CHANGE Entity=TestPlayer#1234 tag=CURRENT_PLAYER value=0",
+            "D 12:00:02.001 GameState.DebugPrintPower() - TAG_CHANGE Entity=GameEntity tag=BOARD_VISUAL_STATE value=2",
+            "D 12:00:02.002 GameState.DebugPrintPower() - TAG_CHANGE Entity=20 tag=ZONE value=SETASIDE",
+            "D 12:00:02.003 GameState.DebugPrintPower() - FULL_ENTITY - Creating ID=30 CardID=BG28_HERO_801",
+            "D 12:00:02.004 GameState.DebugPrintPower() -     tag=CONTROLLER value=2",
+            "D 12:00:02.005 GameState.DebugPrintPower() -     tag=CARDTYPE value=HERO",
+            "D 12:00:02.006 GameState.DebugPrintPower() -     tag=ZONE value=PLAY",
+            "D 12:00:02.007 GameState.DebugPrintPower() -     tag=HEALTH value=30",
+            "D 12:00:02.010 GameState.DebugPrintPower() - FULL_ENTITY - Creating ID=201 CardID=BG_Minion_03",
+            "D 12:00:02.011 GameState.DebugPrintPower() -     tag=CONTROLLER value=2",
+            "D 12:00:02.012 GameState.DebugPrintPower() -     tag=CARDTYPE value=MINION",
+            "D 12:00:02.013 GameState.DebugPrintPower() -     tag=ZONE value=PLAY",
+            "D 12:00:02.014 GameState.DebugPrintPower() -     tag=ZONE_POSITION value=1",
+            "D 12:00:02.015 GameState.DebugPrintPower() -     tag=ATK value=10",
+            "D 12:00:02.016 GameState.DebugPrintPower() -     tag=HEALTH value=50",
+            "D 12:00:02.020 GameState.DebugPrintPower() - TAG_CHANGE Entity=GameEntity tag=STEP value=MAIN_START",
+            # Enchantment-sourced trigger using TAG_CHANGE DAMAGE fallback (no META_DATA)
+            "D 12:00:02.100 GameState.DebugPrintPower() - BLOCK_START BlockType=TRIGGER Entity=150 TriggerKeyword=TAG_NOT_SET",
+            "D 12:00:02.101 GameState.DebugPrintPower() -     TAG_CHANGE Entity=201 tag=DAMAGE value=30",
+            "D 12:00:02.102 GameState.DebugPrintPower() - BLOCK_END",
+            "D 12:00:02.400 GameState.DebugPrintPower() - TAG_CHANGE Entity=GameEntity tag=BOARD_VISUAL_STATE value=1",
+            "D 12:00:02.401 GameState.DebugPrintPower() - TAG_CHANGE Entity=GameEntity tag=STEP value=MAIN_END",
+            "D 12:00:02.500 GameState.DebugPrintPower() - TAG_CHANGE Entity=TestPlayer#1234 tag=PLAYSTATE value=WON",
+            "D 12:00:02.501 GameState.DebugPrintPower() - TAG_CHANGE Entity=GameEntity tag=STATE value=COMPLETE",
+        ]
+        log_path = os.path.join(self.tmp_dir.name, "avenge_ench.log")
+        with open(log_path, "w", encoding="utf-8", newline="\n") as f:
+            f.write("\n".join(lines) + "\n")
+
+        games = bg_review.parse_power_log(log_path)
+        replay = games[0]["turns"][1]["combat"]["replay"]
+        self.assertEqual([s["kind"] for s in replay["steps"]], ["start", "effect_damage"])
+        eff = replay["steps"][1]
+        self.assertEqual(eff["triggerType"], "avenge")
+        self.assertEqual(eff["source"], "102")
+        self.assertEqual(eff["sCid"], "BG37_510")
+        self.assertEqual(eff["damages"], [{"id": "201", "dmg": 30, "side": "OPP"}])
+        self.assertEqual(eff["oppAfter"][0]["hp"], 20)
+
 
 
 class TestTavernBuffDisplay(unittest.TestCase):
