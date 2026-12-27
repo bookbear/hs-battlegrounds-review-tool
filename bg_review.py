@@ -263,6 +263,12 @@ I18N = {
         "replay_summon": "✨ 召喚",
         "replay_summon_log": "✨ 召喚: {names}",
         "opp_board_label": "相手の盤面（{n}体）",
+        "buff_tooltip_base": "基本 {atk}/{hp}",
+        "buff_tooltip_total": "合計 {delta}",
+        "buff_tooltip_magnetic": "超電磁",
+        "buff_tooltip_section": "強化・付与効果（{n}件）",
+        "buff_tooltip_more": "他 {n} 件（クリックで全件表示）",
+        "buff_stats_increased": "攻撃力・体力が増加",
         "end_turn_header": "ターン終了時の状況",
         "modal_close_aria": "閉じる",
         "modal_hint": "背景クリック または Esc キーで閉じる",
@@ -460,6 +466,12 @@ I18N = {
         "replay_summon": "✨ Summoned",
         "replay_summon_log": "✨ Summoned: {names}",
         "opp_board_label": "Opponent's Board ({n})",
+        "buff_tooltip_base": "Base {atk}/{hp}",
+        "buff_tooltip_total": "Total {delta}",
+        "buff_tooltip_magnetic": "Magnetic",
+        "buff_tooltip_section": "Buffs & Enchantments ({n})",
+        "buff_tooltip_more": "+{n} more (click card to view all)",
+        "buff_stats_increased": "Increased stats",
         "end_turn_header": "End of Turn State",
         "modal_close_aria": "Close",
         "modal_hint": "Click backdrop or press Esc to close",
@@ -1717,8 +1729,13 @@ def parse_power_log(log_path, start_offset=0, end_offset=None):
                 "is_pool_minion": 0,
                 "entered_play": False,
                 "subsets": set(),
-                "script_num_1": 0,
-                "script_num_2": 0,
+                "script_num_1": None,
+                "script_num_2": None,
+                "enchantment_invisible": 0,
+                "creator_dbf_id": 0,
+                "magnetic": 0,
+                "modular_part_1": 0,
+                "modular_part_2": 0,
                 "was_in_tavern": False,
                 "offered_recorded": False,
                 "bought_recorded": False,
@@ -1793,9 +1810,23 @@ def parse_power_log(log_path, start_offset=0, end_offset=None):
         elif tag == "KEYWORD_RESILIENT":
             ent["resilient"] = safe_int(value, ent["resilient"])
         elif tag == "TAG_SCRIPT_DATA_NUM_1":
-            ent["script_num_1"] = safe_int(value, ent["script_num_1"])
+            n1_val = safe_int_or_none(value)
+            if n1_val is not None:
+                ent["script_num_1"] = n1_val
         elif tag == "TAG_SCRIPT_DATA_NUM_2":
-            ent["script_num_2"] = safe_int(value, ent["script_num_2"])
+            n2_val = safe_int_or_none(value)
+            if n2_val is not None:
+                ent["script_num_2"] = n2_val
+        elif tag == "ENCHANTMENT_INVISIBLE":
+            ent["enchantment_invisible"] = safe_int(value, ent["enchantment_invisible"])
+        elif tag == "CREATOR_DBID":
+            ent["creator_dbf_id"] = safe_int(value, ent["creator_dbf_id"])
+        elif tag == "MAGNETIC":
+            ent["magnetic"] = safe_int(value, ent["magnetic"])
+        elif tag == "MODULAR_ENTITY_PART_1":
+            ent["modular_part_1"] = safe_int(value, ent["modular_part_1"])
+        elif tag == "MODULAR_ENTITY_PART_2":
+            ent["modular_part_2"] = safe_int(value, ent["modular_part_2"])
         elif tag == "PLAYER_ID":
             ent["player_id"] = value
         elif tag == "PLAYER_TECH_LEVEL":
@@ -1856,6 +1887,36 @@ def parse_power_log(log_path, start_offset=0, end_offset=None):
                 if dg and dg not in gifts:
                     gifts.append(dg)
         return gifts
+
+    def collect_enchantments_for_entity(ent):
+        """エンティティに現在PLAY中で付与されている可視エンチャント一覧を収集する"""
+        target_eid = ent["id"]
+        enchs = []
+        for other_eid in attached_by_target.get(target_eid, ()):
+            other = entities.get(other_eid)
+            if (
+                not other
+                or other["attached"] != target_eid
+                or other["zone"] != "PLAY"
+                or not other["card_id"]
+                or other["enchantment_invisible"]
+            ):
+                continue
+            if other["card_type"] and other["card_type"] != "ENCHANTMENT":
+                continue
+            item = {
+                "card_id": other["card_id"],
+                "name": other["name"],
+                "n1": other["script_num_1"],
+                "n2": other["script_num_2"],
+                "creator_dbf_id": other["creator_dbf_id"],
+                "magnetic": bool(other["magnetic"]),
+            }
+            if other["modular_part_1"] or other["modular_part_2"]:
+                item["modular_parts"] = [other["modular_part_1"], other["modular_part_2"]]
+            enchs.append((safe_int(other_eid), item))
+        enchs.sort(key=lambda pair: pair[0])
+        return [item for _, item in enchs]
 
     def get_turn_data(turn):
         return current_game["turns"].setdefault(
@@ -1921,6 +1982,7 @@ def parse_power_log(log_path, start_offset=0, end_offset=None):
             "windfury": bool(ent["windfury"]),
             "resilient": bool(ent["resilient"]),
             "dark_gifts": collect_dark_gifts_for_entity(ent),
+            "enchantments": collect_enchantments_for_entity(ent),
         }
 
     def snap_replay_minion(ent):
@@ -2164,8 +2226,8 @@ def parse_power_log(log_path, start_offset=0, end_offset=None):
             if not se or se["controller"] != my_pid or se["zone"] != "PLAY":
                 continue
             scid = se["card_id"]
-            a = se["script_num_1"]
-            h = se["script_num_2"]
+            a = se["script_num_1"] or 0
+            h = se["script_num_2"] or 0
             if a == 0 and h == 0:
                 continue
             if scid == "BG_ShopBuff":
@@ -3142,6 +3204,352 @@ def parse_power_log(log_path, start_offset=0, end_offset=None):
     return bg_games
 
 
+MINION_BUFF_CSS = r"""
+/* ===== Minion Buff Tooltip & Modal Panel ===== */
+.card-item.has-buffs .stat-pill {
+  cursor: help;
+  padding: 2px 5px;
+  border-radius: 12px;
+  background: rgba(34, 43, 62, 0.72);
+  border: 1px solid rgba(114, 152, 224, 0.42);
+  align-items: center;
+  transition: border-color 0.14s ease, background 0.14s ease, box-shadow 0.14s ease;
+}
+.card-item.has-buffs:hover .stat-pill {
+  border-color: #8bb8ff;
+  background: rgba(42, 56, 84, 0.92);
+  box-shadow: 0 0 8px rgba(120, 172, 255, 0.32);
+}
+.buff-info-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #27344d;
+  border: 1px solid #6b8fd4;
+  color: #bcd6ff;
+  font-size: 0.72em;
+  font-weight: 800;
+  font-style: italic;
+  line-height: 1;
+  flex-shrink: 0;
+}
+.buff-tooltip {
+  position: fixed;
+  z-index: 10050;
+  display: none;
+  pointer-events: none;
+  min-width: 240px;
+  max-width: min(370px, calc(100vw - 24px));
+  background: rgba(19, 23, 33, 0.97);
+  border: 1px solid #596b91;
+  border-radius: 10px;
+  padding: 10px 12px;
+  color: #e6ecf8;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(4px);
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+.buff-tooltip.open { display: block; }
+.bt-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid #30394f;
+}
+.bt-title {
+  font-weight: 700;
+  font-size: 0.94em;
+  color: #f4f7ff;
+  word-break: break-word;
+}
+.bt-cur-stats {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  font-weight: 700;
+  font-size: 0.88em;
+  font-variant-numeric: tabular-nums;
+}
+.bt-cur-atk { background: #c58b10; color: #fff; padding: 1px 6px; border-radius: 8px; }
+.bt-cur-hp { background: #b8292f; color: #fff; padding: 1px 6px; border-radius: 8px; }
+.bt-base {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 0.84em;
+  color: #9fb0cc;
+  font-variant-numeric: tabular-nums;
+}
+.bt-total-pill {
+  background: #173025;
+  border: 1px solid #3a8c5e;
+  color: #7df2aa;
+  border-radius: 999px;
+  padding: 0 7px;
+  font-weight: 700;
+}
+.bt-total-pill.neg {
+  background: #361e24;
+  border-color: #9e4552;
+  color: #ff9eab;
+}
+.bt-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 8px;
+}
+.bt-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 7px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.035);
+  border-left: 3px solid #4c648f;
+}
+.bt-row.bt-kind-stat { border-left-color: #4cc980; }
+.bt-row.bt-kind-magnetic { border-left-color: #38bdf8; }
+.bt-row-main {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+.bt-name-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px;
+  min-width: 0;
+}
+.bt-name {
+  font-weight: 600;
+  color: #edf2fc;
+  word-break: break-word;
+}
+.bt-src {
+  font-size: 0.86em;
+  color: #8fa1c2;
+}
+.bt-cnt {
+  font-size: 0.8em;
+  font-weight: 700;
+  color: #ffd76a;
+  background: rgba(212, 166, 74, 0.16);
+  border: 1px solid rgba(212, 166, 74, 0.4);
+  border-radius: 4px;
+  padding: 0 4px;
+}
+.bt-mag-tag {
+  font-size: 0.74em;
+  font-weight: 700;
+  color: #7ee3ff;
+  background: rgba(56, 189, 248, 0.16);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  border-radius: 4px;
+  padding: 0 4px;
+}
+.bt-val {
+  font-weight: 700;
+  color: #6ef5a3;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+.bt-val.neg { color: #ff9eab; }
+.bt-desc {
+  font-size: 0.85em;
+  color: #c2cde0;
+  line-height: 1.35;
+}
+.bt-more {
+  margin-top: 6px;
+  font-size: 0.82em;
+  color: #93a7cc;
+  text-align: center;
+}
+.card-modal-extra .stat-pill-buffed {
+  cursor: default;
+  background: transparent;
+  border: none;
+  padding: 0;
+}
+.card-modal-extra .buff-info-dot { display: none; }
+.bt-modal-panel {
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 4px;
+  background: #171b26;
+  border: 1px solid #3c4761;
+  border-radius: 8px;
+  padding: 9px 11px;
+  text-align: left;
+  font-size: 0.82rem;
+  max-height: 34vh;
+  overflow-y: auto;
+}
+.bt-modal-title {
+  font-size: 0.86em;
+  font-weight: 700;
+  color: #9ec0ff;
+  margin-bottom: 4px;
+}
+"""
+
+MINION_BUFF_JS = r"""
+(function() {
+  const dataEl = document.getElementById('minion-buffs');
+  const i18nEl = document.getElementById('minion-buff-i18n');
+  const tip = document.getElementById('buff-tooltip');
+  if (!dataEl || !tip) return;
+  let BUFFS = {};
+  let BI = {};
+  try { BUFFS = JSON.parse(dataEl.textContent || '{}'); } catch (e) { return; }
+  try { BI = JSON.parse((i18nEl && i18nEl.textContent) || '{}'); } catch (e) { BI = {}; }
+
+  const esc = s => String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+  function fmtDelta(a, h) {
+    return (a >= 0 ? '+' : '') + a + '/' + (h >= 0 ? '+' : '') + h;
+  }
+
+  function renderRowsHtml(rows, maxRows) {
+    const shown = maxRows > 0 ? rows.slice(0, maxRows) : rows;
+    const html = shown.map(r => {
+      const kindCls = r.k === 'stat' ? 'bt-kind-stat' : (r.k === 'magnetic' ? 'bt-kind-magnetic' : '');
+      const magBadge = r.k === 'magnetic' ? `<span class='bt-mag-tag'>${esc(BI.magnetic || 'Magnetic')}</span>` : '';
+      const srcHtml = r.s ? `<span class='bt-src'>(${esc(r.s)})</span>` : '';
+      const cntHtml = (r.c && r.c > 1) ? `<span class='bt-cnt'>×${esc(r.c)}</span>` : '';
+      const negCls = (r.v && r.v.indexOf('-') !== -1) ? ' neg' : '';
+      const valHtml = r.v ? `<span class='bt-val${negCls}'>${esc(r.v)}</span>` : '';
+      const descHtml = r.t ? `<div class='bt-desc'>${esc(r.t)}</div>` : '';
+      return `<div class='bt-row ${kindCls}'><div class='bt-row-main'><span class='bt-name-wrap'>${magBadge}<span class='bt-name'>${esc(r.n)}</span>${srcHtml}${cntHtml}</span>${valHtml}</div>${descHtml}</div>`;
+    }).join('');
+    const rem = maxRows > 0 ? (rows.length - shown.length) : 0;
+    const moreHtml = rem > 0 ? `<div class='bt-more'>${esc((BI.more || '+{n} more').replace('{n}', rem))}</div>` : '';
+    return `<div class='bt-list'>${html}</div>${moreHtml}`;
+  }
+
+  function renderBaseHtml(d) {
+    if (d.baseAtk == null || d.baseHp == null) return '';
+    const da = d.atk - d.baseAtk;
+    const dh = d.hp - d.baseHp;
+    const baseStr = (BI.base || 'Base {atk}/{hp}').replace('{atk}', d.baseAtk).replace('{hp}', d.baseHp);
+    let totalHtml = '';
+    if (da !== 0 || dh !== 0) {
+      const totalStr = (BI.total || 'Total {delta}').replace('{delta}', fmtDelta(da, dh));
+      const negCls = (da < 0 || dh < 0) ? ' neg' : '';
+      totalHtml = `<span class='bt-total-pill${negCls}'>${esc(totalStr)}</span>`;
+    }
+    return `<div class='bt-base'><span>${esc(baseStr)}</span>${totalHtml}</div>`;
+  }
+
+  function renderTooltipHtml(d) {
+    return (
+      `<div class='bt-head'>` +
+      `<span class='bt-title'>${esc(d.name)}</span>` +
+      `<span class='bt-cur-stats'><span class='bt-cur-atk'>${esc(d.atk)}</span><span class='bt-cur-hp'>${esc(d.hp)}</span></span>` +
+      `</div>` +
+      renderBaseHtml(d) +
+      renderRowsHtml(d.rows || [], 14)
+    );
+  }
+
+  function positionTooltip(clientX, clientY) {
+    const pad = 12;
+    const offset = 16;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const rect = tip.getBoundingClientRect();
+    let x = clientX + offset;
+    let y = clientY + offset;
+    if (x + rect.width + pad > vw) {
+      x = clientX - rect.width - offset;
+    }
+    if (x < pad) x = pad;
+    if (y + rect.height + pad > vh) {
+      y = clientY - rect.height - offset;
+    }
+    if (y < pad) y = pad;
+    tip.style.left = Math.round(x) + 'px';
+    tip.style.top = Math.round(y) + 'px';
+  }
+
+  let activeCard = null;
+  function showForCard(card, clientX, clientY) {
+    const bid = card.dataset.buffId;
+    const d = BUFFS[bid];
+    if (!d) return;
+    if (activeCard !== card) {
+      activeCard = card;
+      tip.innerHTML = renderTooltipHtml(d);
+    }
+    tip.classList.add('open');
+    tip.setAttribute('aria-hidden', 'false');
+    positionTooltip(clientX, clientY);
+  }
+
+  function hideTooltip() {
+    activeCard = null;
+    tip.classList.remove('open');
+    tip.setAttribute('aria-hidden', 'true');
+  }
+
+  document.addEventListener('mouseover', function(e) {
+    const card = e.target.closest('.card-item[data-buff-id]');
+    if (!card) {
+      if (activeCard) hideTooltip();
+      return;
+    }
+    const modal = document.getElementById('card-modal');
+    if (modal && modal.classList.contains('open')) return;
+    showForCard(card, e.clientX, e.clientY);
+  });
+
+  document.addEventListener('mousemove', function(e) {
+    if (!activeCard) return;
+    const card = e.target.closest('.card-item[data-buff-id]');
+    if (!card) {
+      hideTooltip();
+      return;
+    }
+    positionTooltip(e.clientX, e.clientY);
+  });
+
+  document.addEventListener('mouseout', function(e) {
+    if (!activeCard) return;
+    const rel = e.relatedTarget;
+    if (!rel || !activeCard.contains(rel)) {
+      hideTooltip();
+    }
+  });
+
+  document.addEventListener('scroll', hideTooltip, true);
+  window.hideMinionBuffTooltip = hideTooltip;
+  window.renderMinionBuffModalPanel = function(buffId) {
+    const d = BUFFS[buffId];
+    if (!d || !d.rows || !d.rows.length) return null;
+    const wrap = document.createElement('div');
+    wrap.className = 'bt-modal-panel';
+    const secTitle = (BI.section || 'Buffs ({n})').replace('{n}', d.rows.length);
+    wrap.innerHTML = `<div class='bt-modal-title'>${esc(secTitle)}</div>` + renderBaseHtml(d) + renderRowsHtml(d.rows, 0);
+    return wrap;
+  };
+})();
+"""
+
 COMBAT_REPLAY_CSS = r"""
 /* ===== Combat Replay Styles ===== */
 .replay-open-btn {
@@ -4092,6 +4500,7 @@ def generate_html(
     used_card_ids = set()
     requested_images = set()
     combat_replays_map = {}
+    minion_buffs_map = {}
 
     def resolve_card_entry(card_id):
         return lookup_card_entry(card_id, by_card_id)
@@ -4099,7 +4508,7 @@ def generate_html(
     def resolve_card_name(card_id):
         return lookup_card_name(card_id, by_card_id)
 
-    def build_img_tag(card_id, css_class="", alt=None, lazy=True, is_hero=False):
+    def build_img_tag(card_id, css_class="", alt=None, lazy=True, is_hero=False, omit_title=False):
         if card_id:
             used_card_ids.add(card_id)
             requested_images.add((card_id, bool(is_hero)))
@@ -4119,9 +4528,10 @@ def generate_html(
         class_attr = f" class='{css_class}'" if css_class else ""
         hero_attr = " data-hero='1'" if is_hero else ""
         lazy_attr = " loading='lazy'" if lazy else ""
+        title_attr = "" if omit_title else f" title='{safe_title}'"
         return (
             f"<img{class_attr} src='{src_placeholder}' data-cid='{safe_cid}'{hero_attr} "
-            f"onerror='fallbackImg(this)' alt='{safe_alt}' title='{safe_title}'{lazy_attr}>"
+            f"onerror='fallbackImg(this)' alt='{safe_alt}'{title_attr}{lazy_attr}>"
         )
 
     def render_coins(gold, max_gold=None, label=None):
@@ -4305,18 +4715,249 @@ def generate_html(
             return ""
         return f"<div class='kw-row'>{''.join(parts)}</div>"
 
+    def build_minion_buff_summary(m):
+        """ミニオンに付与されたエンチャントをマウスオーバー表示用に整理する"""
+        enchs = m.get("enchantments") or []
+        if not enchs:
+            return None
+
+        cid = m.get("card_id", "")
+        raw_entry = by_card_id.get(cid)
+        base_entry = raw_entry or resolve_card_entry(cid)
+        base_atk = base_entry.get("atk") if base_entry else None
+        base_hp = base_entry.get("hp") if base_entry else None
+        if (
+            m.get("golden")
+            and raw_entry is None
+            and base_entry is not None
+            and not str(base_entry.get("id", "")).endswith("_G")
+        ):
+            if base_atk is not None:
+                base_atk *= 2
+            if base_hp is not None:
+                base_hp *= 2
+
+        stat_groups = {}      # key -> {n, s, da, dh, c, order}
+        magnetic_groups = {}  # key -> {n, s, da, dh, c, t, has_stat, order}
+        effect_groups = {}    # key -> {n, s, t, v, c, weight, order}
+
+        def resolve_creator_name(cdbf, ename):
+            if not cdbf:
+                return ""
+            c_ent = by_dbf_id.get(cdbf)
+            if not c_ent:
+                return ""
+            if c_ent.get("type") == "ENCHANTMENT":
+                return ""
+            cname = c_ent.get("name", "")
+            if not cname or cname == ename or "DNT" in cname:
+                return ""
+            return cname
+
+        for order_idx, e in enumerate(enchs):
+            ecid = e.get("card_id", "")
+            ec = resolve_card_entry(ecid)
+            ename = (ec.get("name") if ec else "") or e.get("name") or ecid
+            etext = (ec.get("text") if ec else "") or ""
+            src_name = resolve_creator_name(e.get("creator_dbf_id") or 0, ename)
+            n1 = e.get("n1")
+            n2 = e.get("n2")
+            has_n = (n1 is not None) or (n2 is not None)
+            a = n1 if n1 is not None else 0
+            h = n2 if n2 is not None else 0
+            is_mag = bool(e.get("magnetic"))
+            norm_text = etext.strip().rstrip(".。")
+
+            # 1. 超電磁合体（MAGNETIC=1）
+            if is_mag:
+                desc = etext
+                used_placeholder = False
+                if "+0/+0" in desc and has_n:
+                    desc = desc.replace("+0/+0", format_buff_delta(a, h))
+                    used_placeholder = True
+                elif "0ゴールド" in desc and n1 is not None:
+                    desc = desc.replace("0ゴールド", f"{n1}ゴールド")
+                    used_placeholder = True
+                elif "0 Gold" in desc and n1 is not None:
+                    desc = desc.replace("0 Gold", f"{n1} Gold")
+                    used_placeholder = True
+                has_stat = (not used_placeholder) and has_n and (a != 0 or h != 0)
+                mk = (ename, src_name, desc, has_stat)
+                grp = magnetic_groups.get(mk)
+                if grp is None:
+                    magnetic_groups[mk] = {
+                        "n": ename,
+                        "s": src_name,
+                        "da": a if has_stat else 0,
+                        "dh": h if has_stat else 0,
+                        "c": 1,
+                        "t": desc,
+                        "has_stat": has_stat,
+                        "order": order_idx,
+                    }
+                else:
+                    grp["c"] += 1
+                    if has_stat:
+                        grp["da"] += a
+                        grp["dh"] += h
+                continue
+
+            # 2. 純粋なステータス加算バフ（同じ付与元・名前で合算）
+            is_pure_stat_text = (
+                norm_text in ("+0/+0", "+1/+1", "攻撃力・体力が増加", "Increased stats")
+                or (ecid.startswith("BG_ShopBuff") and has_n)
+            )
+            if is_pure_stat_text and has_n and (a != 0 or h != 0):
+                sk = (ename, src_name)
+                grp = stat_groups.get(sk)
+                if grp is None:
+                    stat_groups[sk] = {
+                        "n": ename,
+                        "s": src_name,
+                        "da": a,
+                        "dh": h,
+                        "c": 1,
+                        "order": order_idx,
+                    }
+                else:
+                    grp["da"] += a
+                    grp["dh"] += h
+                    grp["c"] += 1
+                continue
+
+            # 3. 呪文抽出（BG36_MidGameEffect_000t30*）の累積計算
+            val_str = ""
+            weight = 0
+            cnt_override = None
+            desc = etext
+            if ecid.startswith("BG36_MidGameEffect_000t30") and n2 and n2 > 0:
+                m_per = re.search(r"\+(\d+)/\+(\d+)", etext)
+                if m_per:
+                    da = int(m_per.group(1)) * n2
+                    dh = int(m_per.group(2)) * n2
+                    val_str = format_buff_delta(da, dh)
+                    weight = abs(da) + abs(dh)
+                    cnt_override = n2
+            elif "+0/+0" in desc and has_n:
+                desc = desc.replace("+0/+0", format_buff_delta(a, h))
+            elif "0/0" in desc and has_n:
+                desc = desc.replace("0/0", f"{a}/{h}")
+            elif "攻撃力+0" in desc and n1 is not None:
+                desc = desc.replace("攻撃力+0", f"攻撃力+{n1}")
+            elif "+0 Attack" in desc and n1 is not None:
+                desc = desc.replace("+0 Attack", f"+{n1} Attack")
+            elif "体力+0" in desc and (n2 is not None or n1 is not None):
+                hv = n2 if n2 is not None else n1
+                desc = desc.replace("体力+0", f"体力+{hv}")
+            elif "+0 Health" in desc and (n2 is not None or n1 is not None):
+                hv = n2 if n2 is not None else n1
+                desc = desc.replace("+0 Health", f"+{hv} Health")
+            elif ("{0}" in desc or "{1}" in desc) and e.get("modular_parts"):
+                parts = e["modular_parts"]
+                p1 = (by_dbf_id.get(parts[0]) or {}).get("name", "") if len(parts) > 0 and parts[0] else ""
+                p2 = (by_dbf_id.get(parts[1]) or {}).get("name", "") if len(parts) > 1 and parts[1] else ""
+                if p1 or p2:
+                    desc = desc.replace("{0}", p1).replace("{1}", p2)
+                else:
+                    desc = ""
+            elif norm_text == "+0/+0" and not has_n:
+                desc = tr["buff_stats_increased"]
+
+            ek = (ename, src_name, desc, val_str)
+            grp = effect_groups.get(ek)
+            if grp is None:
+                effect_groups[ek] = {
+                    "n": ename,
+                    "s": src_name,
+                    "t": desc,
+                    "v": val_str,
+                    "c": cnt_override if cnt_override is not None else 1,
+                    "weight": weight,
+                    "order": order_idx,
+                }
+            else:
+                grp["c"] += cnt_override if cnt_override is not None else 1
+
+        # バフ数値を持つ行を大きさ降順で先頭に、残りを付与順で配置
+        weighted_rows = []
+        plain_rows = []
+
+        for g in stat_groups.values():
+            row = {"k": "stat", "n": g["n"], "v": format_buff_delta(g["da"], g["dh"])}
+            if g["s"]:
+                row["s"] = g["s"]
+            if g["c"] > 1:
+                row["c"] = g["c"]
+            weighted_rows.append((abs(g["da"]) + abs(g["dh"]), -g["order"], row))
+
+        for g in magnetic_groups.values():
+            row = {"k": "magnetic", "n": g["n"]}
+            if g["s"]:
+                row["s"] = g["s"]
+            if g["c"] > 1:
+                row["c"] = g["c"]
+            if g["t"]:
+                row["t"] = g["t"]
+            if g["has_stat"]:
+                row["v"] = format_buff_delta(g["da"], g["dh"])
+                weighted_rows.append((abs(g["da"]) + abs(g["dh"]), -g["order"], row))
+            else:
+                plain_rows.append((g["order"], row))
+
+        for g in effect_groups.values():
+            row = {"k": "effect", "n": g["n"]}
+            if g["s"]:
+                row["s"] = g["s"]
+            if g["c"] > 1:
+                row["c"] = g["c"]
+            if g["v"]:
+                row["v"] = g["v"]
+            if g["t"]:
+                row["t"] = g["t"]
+            if g["weight"] > 0:
+                weighted_rows.append((g["weight"], -g["order"], row))
+            else:
+                plain_rows.append((g["order"], row))
+
+        weighted_rows.sort(key=lambda item: (item[0], item[1]), reverse=True)
+        plain_rows.sort(key=lambda item: item[0])
+        rows = [r for _, _, r in weighted_rows] + [r for _, r in plain_rows]
+        if not rows:
+            return None
+
+        return {
+            "name": resolve_card_name(cid),
+            "atk": m["atk"],
+            "hp": m["health"],
+            "baseAtk": base_atk,
+            "baseHp": base_hp,
+            "rows": rows,
+        }
+
     def render_minion_card(m):
         cls_list = ["card-item"]
         if m["golden"]:
             cls_list.append("golden")
         if m.get("dark_gifts"):
             cls_list.append("has-dg")
+        buff_summary = build_minion_buff_summary(m)
+        buff_attr = ""
+        stat_cls = "stat-pill"
+        info_dot = ""
+        if buff_summary is not None:
+            bid = str(len(minion_buffs_map))
+            minion_buffs_map[bid] = buff_summary
+            cls_list.append("has-buffs")
+            buff_attr = f" data-buff-id='{bid}'"
+            stat_cls = "stat-pill stat-pill-buffed"
+            info_dot = "<span class='buff-info-dot' aria-hidden='true'>i</span>"
         return (
-            f"<div class='{' '.join(cls_list)}'>"
-            f"{build_img_tag(m['card_id'])}"
-            f"<div class='stat-pill'>"
+            f"<div class='{' '.join(cls_list)}'{buff_attr}>"
+            f"{build_img_tag(m['card_id'], omit_title=(buff_summary is not None))}"
+            f"<div class='{stat_cls}'>"
             f"<span class='stat-atk'>{m['atk']}</span>"
             f"<span class='stat-hp'>{m['health']}</span>"
+            f"{info_dot}"
             f"</div>"
             f"{render_minion_badges(m)}"
             f"{render_dark_gift_box(m.get('dark_gifts', []))}"
@@ -4578,6 +5219,7 @@ def generate_html(
         "  .lb-hero-img { width: 28px; height: 28px; border-radius: 5px; object-fit: cover; display: block; }",
         "  .lb-tag-me { background: #594a14; border: 1px solid #ffd100; color: #ffe573; font-size: 0.78em; padding: 0 5px; border-radius: 4px; font-weight: bold; }",
         "  .lb-tag-opp { background: #521e27; border: 1px solid #e05263; color: #ffb3bc; font-size: 0.78em; padding: 0 5px; border-radius: 4px; font-weight: bold; }",
+        MINION_BUFF_CSS,
         COMBAT_REPLAY_CSS,
         "</style>",
         "<script>",
@@ -4635,6 +5277,7 @@ def generate_html(
         "});",
         "window.addEventListener('resize', updateNavOffset);",
         "function openCardModal(img) {",
+        "  if (window.hideMinionBuffTooltip) window.hideMinionBuffTooltip();",
         "  const modal = document.getElementById('card-modal');",
         "  const modalImg = document.getElementById('card-modal-img');",
         "  const extra = document.getElementById('card-modal-extra');",
@@ -4649,6 +5292,10 @@ def generate_html(
         "    cardItem.querySelectorAll('.stat-pill, .kw-row, .dg-effect-box').forEach(el => {",
         "      extra.appendChild(el.cloneNode(true));",
         "    });",
+        "    if (cardItem.dataset.buffId && window.renderMinionBuffModalPanel) {",
+        "      const panel = window.renderMinionBuffModalPanel(cardItem.dataset.buffId);",
+        "      if (panel) extra.appendChild(panel);",
+        "    }",
         "  }",
         "  modal.classList.add('open');",
         "}",
@@ -5530,6 +6177,29 @@ def generate_html(
         safe_catalog_json,
         "</script>",
     ])
+
+    if minion_buffs_map:
+        buff_i18n = {
+            "base": tr["buff_tooltip_base"],
+            "total": tr["buff_tooltip_total"],
+            "magnetic": tr["buff_tooltip_magnetic"],
+            "section": tr["buff_tooltip_section"],
+            "more": tr["buff_tooltip_more"],
+        }
+        safe_buffs_json = json.dumps(minion_buffs_map, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+        safe_buff_i18n_json = json.dumps(buff_i18n, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+        html_parts.extend([
+            "<div id='buff-tooltip' class='buff-tooltip' role='tooltip' aria-hidden='true'></div>",
+            "<script id='minion-buffs' type='application/json'>",
+            safe_buffs_json,
+            "</script>",
+            "<script id='minion-buff-i18n' type='application/json'>",
+            safe_buff_i18n_json,
+            "</script>",
+            "<script>",
+            MINION_BUFF_JS,
+            "</script>",
+        ])
 
     if combat_replays_map:
         replay_i18n = {

@@ -3,6 +3,7 @@ import html
 import io
 import json
 import os
+import re
 import tempfile
 import time
 import unittest
@@ -2285,6 +2286,209 @@ class TestResilientKeyword(unittest.TestCase):
         self.assertIn("[強靭]", ja_md)
         self.assertIn("[Taunt/Resilient]", en_md)
         self.assertIn("[Resilient]", en_md)
+
+
+class TestMinionBuffTooltip(unittest.TestCase):
+    def setUp(self):
+        self.tmp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp_dir.cleanup)
+        cards_ja = [
+            {"id": "TB_BaconShop_HERO_49", "dbfId": 1, "name": "マイエヴ", "type": "HERO"},
+            {"id": "TB_BaconShop_HERO_01", "dbfId": 2, "name": "エドウィン", "type": "HERO"},
+            {"id": "BG28_707", "dbfId": 100, "name": "動くアゼライト", "type": "MINION", "techLevel": 4, "attack": 6, "health": 6},
+            {"id": "BG20_100", "dbfId": 101, "name": "レイザーフェンの地術師", "type": "MINION", "techLevel": 1, "attack": 3, "health": 1},
+            {"id": "BG35_911", "dbfId": 200, "name": "魔力吸収", "type": "BATTLEGROUND_SPELL"},
+            {"id": "BG35_911e", "dbfId": 201, "name": "強すぎる魔力欲", "type": "ENCHANTMENT", "text": "+0/+0"},
+            {"id": "BG37_891_W", "dbfId": 202, "name": "水の加護", "type": "BATTLEGROUND_SPELL"},
+            {"id": "BG37_891e2", "dbfId": 203, "name": "加護を請うた精霊", "type": "ENCHANTMENT", "text": "+0/+0"},
+            {"id": "BG20_GEMe", "dbfId": 204, "name": "Blood Gem", "type": "ENCHANTMENT", "text": "Increased stats"},
+            {"id": "BG20_GEMe2", "dbfId": 205, "name": "血の宝石", "type": "ENCHANTMENT", "text": "+1/+1"},
+            {"id": "BG_DEEP_015", "dbfId": 206, "name": "義手", "type": "MINION", "attack": 3, "health": 1},
+            {"id": "BG_DEEP_015e", "dbfId": 207, "name": "義手", "type": "ENCHANTMENT", "text": "蘇り"},
+            {"id": "BG36_356e", "dbfId": 208, "name": "正義の大天使", "type": "ENCHANTMENT", "text": "攻撃力・体力が0/0になった。"},
+        ]
+        cards_en = [
+            {"id": "TB_BaconShop_HERO_49", "dbfId": 1, "name": "Maiev", "type": "HERO"},
+            {"id": "TB_BaconShop_HERO_01", "dbfId": 2, "name": "Edwin", "type": "HERO"},
+            {"id": "BG28_707", "dbfId": 100, "name": "Living Azerite", "type": "MINION", "techLevel": 4, "attack": 6, "health": 6},
+            {"id": "BG20_100", "dbfId": 101, "name": "Razorfen Geomancer", "type": "MINION", "techLevel": 1, "attack": 3, "health": 1},
+            {"id": "BG35_911", "dbfId": 200, "name": "Siphon Magic", "type": "BATTLEGROUND_SPELL"},
+            {"id": "BG35_911e", "dbfId": 201, "name": "Arcane Greed", "type": "ENCHANTMENT", "text": "+0/+0."},
+            {"id": "BG37_891_W", "dbfId": 202, "name": "Water Blessing", "type": "BATTLEGROUND_SPELL"},
+            {"id": "BG37_891e2", "dbfId": 203, "name": "Invoked Spirit", "type": "ENCHANTMENT", "text": "+0/+0."},
+            {"id": "BG20_GEMe", "dbfId": 204, "name": "Blood Gem", "type": "ENCHANTMENT", "text": "Increased stats"},
+            {"id": "BG20_GEMe2", "dbfId": 205, "name": "Blood Gems", "type": "ENCHANTMENT", "text": "+1/+1."},
+            {"id": "BG_DEEP_015", "dbfId": 206, "name": "Prosthetic Hand", "type": "MINION", "attack": 3, "health": 1},
+            {"id": "BG_DEEP_015e", "dbfId": 207, "name": "Prosthetic Hand", "type": "ENCHANTMENT", "text": "Reborn"},
+            {"id": "BG36_356e", "dbfId": 208, "name": "Archangel of Justice", "type": "ENCHANTMENT", "text": "Stats set to 0/0."},
+        ]
+        self.ja_catalog = bg_review._build_catalog_from_cards(cards_ja, lang="ja")
+        self.en_catalog = bg_review._build_catalog_from_cards(cards_en, lang="en")
+
+    def test_opponent_minion_enchantments_parsed_and_rendered_in_tooltip(self):
+        lines = [
+            "D 12:00:00.000 GameState.DebugPrintPower() - CREATE_GAME",
+            "D 12:00:00.001 GameState.DebugPrintPower() -     Player EntityID=2 PlayerID=1 GameAccountId=[hi=144 lo=111]",
+            "D 12:00:00.002 GameState.DebugPrintPower() -     Player EntityID=3 PlayerID=9 GameAccountId=[hi=0 lo=0]",
+            "D 12:00:00.003 GameState.DebugPrintGame() - GameType=GT_BATTLEGROUNDS",
+            "D 12:00:00.004 GameState.DebugPrintGame() - PlayerID=1, PlayerName=TestPlayer#1234",
+            "D 12:00:00.010 GameState.DebugPrintPower() -     FULL_ENTITY - Creating ID=10 CardID=TB_BaconShop_HERO_49",
+            "D 12:00:00.011 GameState.DebugPrintPower() -         tag=CONTROLLER value=1",
+            "D 12:00:00.012 GameState.DebugPrintPower() -         tag=ZONE value=PLAY",
+            "D 12:00:00.013 GameState.DebugPrintPower() -         tag=CARDTYPE value=HERO",
+            "D 12:00:00.014 GameState.DebugPrintPower() -         tag=HEALTH value=30",
+            "D 12:00:00.015 GameState.DebugPrintPower() - TAG_CHANGE Entity=TestPlayer#1234 tag=HERO_ENTITY value=10",
+            # Recruit Turn 1
+            "D 12:00:01.000 GameState.DebugPrintPower() - TAG_CHANGE Entity=TestPlayer#1234 tag=CURRENT_PLAYER value=1",
+            "D 12:00:01.001 GameState.DebugPrintPower() - TAG_CHANGE Entity=TestPlayer#1234 tag=TURN value=1",
+            "D 12:00:01.002 GameState.DebugPrintPower() - TAG_CHANGE Entity=TestPlayer#1234 tag=RESOURCES value=3",
+            "D 12:00:01.010 GameState.DebugPrintPower() - FULL_ENTITY - Creating ID=101 CardID=BG20_100",
+            "D 12:00:01.011 GameState.DebugPrintPower() -     tag=CONTROLLER value=1",
+            "D 12:00:01.012 GameState.DebugPrintPower() -     tag=ZONE value=PLAY",
+            "D 12:00:01.013 GameState.DebugPrintPower() -     tag=CARDTYPE value=MINION",
+            "D 12:00:01.014 GameState.DebugPrintPower() -     tag=ZONE_POSITION value=1",
+            "D 12:00:01.015 GameState.DebugPrintPower() -     tag=ATK value=3",
+            "D 12:00:01.016 GameState.DebugPrintPower() -     tag=HEALTH value=1",
+            # Combat Turn 1
+            "D 12:00:02.000 GameState.DebugPrintPower() - TAG_CHANGE Entity=TestPlayer#1234 tag=CURRENT_PLAYER value=0",
+            "D 12:00:02.005 GameState.DebugPrintPower() - FULL_ENTITY - Creating ID=200 CardID=TB_BaconShop_HERO_01",
+            "D 12:00:02.006 GameState.DebugPrintPower() -     tag=CONTROLLER value=9",
+            "D 12:00:02.007 GameState.DebugPrintPower() -     tag=ZONE value=PLAY",
+            "D 12:00:02.008 GameState.DebugPrintPower() -     tag=CARDTYPE value=HERO",
+            "D 12:00:02.009 GameState.DebugPrintPower() -     tag=HEALTH value=30",
+            # Opponent buffed minion (6/6 -> 139/135)
+            "D 12:00:02.010 GameState.DebugPrintPower() - FULL_ENTITY - Creating ID=201 CardID=BG28_707",
+            "D 12:00:02.011 GameState.DebugPrintPower() -     tag=CONTROLLER value=9",
+            "D 12:00:02.012 GameState.DebugPrintPower() -     tag=ZONE value=PLAY",
+            "D 12:00:02.013 GameState.DebugPrintPower() -     tag=CARDTYPE value=MINION",
+            "D 12:00:02.014 GameState.DebugPrintPower() -     tag=ZONE_POSITION value=1",
+            "D 12:00:02.015 GameState.DebugPrintPower() -     tag=ATK value=139",
+            "D 12:00:02.016 GameState.DebugPrintPower() -     tag=HEALTH value=135",
+            # Ench 1: Arcane Greed +108/+106 (creator: Siphon Magic)
+            "D 12:00:02.020 GameState.DebugPrintPower() - FULL_ENTITY - Creating ID=301 CardID=BG35_911e",
+            "D 12:00:02.021 GameState.DebugPrintPower() -     tag=CONTROLLER value=9",
+            "D 12:00:02.022 GameState.DebugPrintPower() -     tag=CARDTYPE value=ENCHANTMENT",
+            "D 12:00:02.023 GameState.DebugPrintPower() -     tag=ATTACHED value=201",
+            "D 12:00:02.024 GameState.DebugPrintPower() -     tag=ZONE value=PLAY",
+            "D 12:00:02.025 GameState.DebugPrintPower() -     tag=CREATOR_DBID value=200",
+            "D 12:00:02.026 GameState.DebugPrintPower() -     tag=TAG_SCRIPT_DATA_NUM_1 value=108",
+            "D 12:00:02.027 GameState.DebugPrintPower() -     tag=TAG_SCRIPT_DATA_NUM_2 value=106",
+            # Ench 2 & 3: Duplicate Invoked Spirit +6/+6 x2 (should aggregate to +12/+12 x2)
+            "D 12:00:02.030 GameState.DebugPrintPower() - FULL_ENTITY - Creating ID=302 CardID=BG37_891e2",
+            "D 12:00:02.031 GameState.DebugPrintPower() -     tag=CONTROLLER value=9",
+            "D 12:00:02.032 GameState.DebugPrintPower() -     tag=CARDTYPE value=ENCHANTMENT",
+            "D 12:00:02.033 GameState.DebugPrintPower() -     tag=ATTACHED value=201",
+            "D 12:00:02.034 GameState.DebugPrintPower() -     tag=ZONE value=PLAY",
+            "D 12:00:02.035 GameState.DebugPrintPower() -     tag=CREATOR_DBID value=202",
+            "D 12:00:02.036 GameState.DebugPrintPower() -     tag=TAG_SCRIPT_DATA_NUM_1 value=6",
+            "D 12:00:02.037 GameState.DebugPrintPower() -     tag=TAG_SCRIPT_DATA_NUM_2 value=6",
+            "D 12:00:02.040 GameState.DebugPrintPower() - FULL_ENTITY - Creating ID=303 CardID=BG37_891e2",
+            "D 12:00:02.041 GameState.DebugPrintPower() -     tag=CONTROLLER value=9",
+            "D 12:00:02.042 GameState.DebugPrintPower() -     tag=CARDTYPE value=ENCHANTMENT",
+            "D 12:00:02.043 GameState.DebugPrintPower() -     tag=ATTACHED value=201",
+            "D 12:00:02.044 GameState.DebugPrintPower() -     tag=ZONE value=PLAY",
+            "D 12:00:02.045 GameState.DebugPrintPower() -     tag=CREATOR_DBID value=202",
+            "D 12:00:02.046 GameState.DebugPrintPower() -     tag=TAG_SCRIPT_DATA_NUM_1 value=6",
+            "D 12:00:02.047 GameState.DebugPrintPower() -     tag=TAG_SCRIPT_DATA_NUM_2 value=6",
+            # Ench 4: Invisible Blood Gem (must be excluded) + Ench 5: Visible Blood Gem +10/+10
+            "D 12:00:02.050 GameState.DebugPrintPower() - FULL_ENTITY - Creating ID=304 CardID=BG20_GEMe",
+            "D 12:00:02.051 GameState.DebugPrintPower() -     tag=CONTROLLER value=9",
+            "D 12:00:02.052 GameState.DebugPrintPower() -     tag=CARDTYPE value=ENCHANTMENT",
+            "D 12:00:02.053 GameState.DebugPrintPower() -     tag=ATTACHED value=201",
+            "D 12:00:02.054 GameState.DebugPrintPower() -     tag=ZONE value=PLAY",
+            "D 12:00:02.055 GameState.DebugPrintPower() -     tag=ENCHANTMENT_INVISIBLE value=1",
+            "D 12:00:02.056 GameState.DebugPrintPower() -     tag=TAG_SCRIPT_DATA_NUM_1 value=10",
+            "D 12:00:02.057 GameState.DebugPrintPower() -     tag=TAG_SCRIPT_DATA_NUM_2 value=10",
+            "D 12:00:02.060 GameState.DebugPrintPower() - FULL_ENTITY - Creating ID=305 CardID=BG20_GEMe2",
+            "D 12:00:02.061 GameState.DebugPrintPower() -     tag=CONTROLLER value=9",
+            "D 12:00:02.062 GameState.DebugPrintPower() -     tag=CARDTYPE value=ENCHANTMENT",
+            "D 12:00:02.063 GameState.DebugPrintPower() -     tag=ATTACHED value=201",
+            "D 12:00:02.064 GameState.DebugPrintPower() -     tag=ZONE value=PLAY",
+            "D 12:00:02.065 GameState.DebugPrintPower() -     tag=CREATOR_DBID value=204",
+            "D 12:00:02.066 GameState.DebugPrintPower() -     tag=TAG_SCRIPT_DATA_NUM_1 value=10",
+            "D 12:00:02.067 GameState.DebugPrintPower() -     tag=TAG_SCRIPT_DATA_NUM_2 value=10",
+            # Ench 6: Magnetic Prosthetic Hand (+3/+1, Reborn)
+            "D 12:00:02.070 GameState.DebugPrintPower() - FULL_ENTITY - Creating ID=306 CardID=BG_DEEP_015e",
+            "D 12:00:02.071 GameState.DebugPrintPower() -     tag=CONTROLLER value=9",
+            "D 12:00:02.072 GameState.DebugPrintPower() -     tag=CARDTYPE value=ENCHANTMENT",
+            "D 12:00:02.073 GameState.DebugPrintPower() -     tag=ATTACHED value=201",
+            "D 12:00:02.074 GameState.DebugPrintPower() -     tag=ZONE value=PLAY",
+            "D 12:00:02.075 GameState.DebugPrintPower() -     tag=MAGNETIC value=1",
+            "D 12:00:02.076 GameState.DebugPrintPower() -     tag=CREATOR_DBID value=206",
+            "D 12:00:02.077 GameState.DebugPrintPower() -     tag=TAG_SCRIPT_DATA_NUM_1 value=3",
+            "D 12:00:02.078 GameState.DebugPrintPower() -     tag=TAG_SCRIPT_DATA_NUM_2 value=1",
+            # Ench 7: Stat-set effect (0/0 -> 50/50)
+            "D 12:00:02.080 GameState.DebugPrintPower() - FULL_ENTITY - Creating ID=307 CardID=BG36_356e",
+            "D 12:00:02.081 GameState.DebugPrintPower() -     tag=CONTROLLER value=9",
+            "D 12:00:02.082 GameState.DebugPrintPower() -     tag=CARDTYPE value=ENCHANTMENT",
+            "D 12:00:02.083 GameState.DebugPrintPower() -     tag=ATTACHED value=201",
+            "D 12:00:02.084 GameState.DebugPrintPower() -     tag=ZONE value=PLAY",
+            "D 12:00:02.085 GameState.DebugPrintPower() -     tag=TAG_SCRIPT_DATA_NUM_1 value=50",
+            "D 12:00:02.086 GameState.DebugPrintPower() -     tag=TAG_SCRIPT_DATA_NUM_2 value=50",
+            "D 12:00:02.100 GameState.DebugPrintPower() - TAG_CHANGE Entity=GameEntity tag=STEP value=MAIN_ACTION",
+            "D 12:00:02.200 GameState.DebugPrintPower() - TAG_CHANGE Entity=GameEntity tag=STEP value=MAIN_END",
+            "D 12:00:02.500 GameState.DebugPrintPower() - TAG_CHANGE Entity=TestPlayer#1234 tag=PLAYSTATE value=WON",
+            "D 12:00:02.501 GameState.DebugPrintPower() - TAG_CHANGE Entity=GameEntity tag=STATE value=COMPLETE",
+        ]
+        log_path = os.path.join(self.tmp_dir.name, "opp_buffs.log")
+        with open(log_path, "w", encoding="utf-8", newline="\n") as f:
+            f.write("\n".join(lines) + "\n")
+
+        games = bg_review.parse_power_log(log_path)
+        self.assertEqual(len(games), 1)
+        opp_m = games[0]["turns"][1]["combat"]["opp_board"][0]
+        # Invisible BG20_GEMe must be excluded -> 6 visible enchantments
+        self.assertEqual(len(opp_m["enchantments"]), 6)
+        self.assertNotIn("BG20_GEMe", [e["card_id"] for e in opp_m["enchantments"]])
+        # Unbuffed own minion has empty enchantments
+        my_m = games[0]["turns"][1]["board_end"][0]
+        self.assertEqual(my_m["enchantments"], [])
+
+        ja_html = os.path.join(self.tmp_dir.name, "opp_buffs_ja.html")
+        en_html = os.path.join(self.tmp_dir.name, "opp_buffs_en.html")
+        bg_review.generate_html(games, ja_html, card_catalog=self.ja_catalog, lang="ja", offline=True)
+        bg_review.generate_html(games, en_html, card_catalog=self.en_catalog, lang="en", offline=True)
+
+        with open(ja_html, encoding="utf-8") as f:
+            ja_doc = f.read()
+        with open(en_html, encoding="utf-8") as f:
+            en_doc = f.read()
+
+        self.assertIn("id='buff-tooltip'", ja_doc)
+        self.assertIn("data-buff-id='0'", ja_doc)
+        self.assertIn("stat-pill-buffed", ja_doc)
+
+        m_ja = re.search(r"<script id='minion-buffs' type='application/json'>\n(.*?)\n</script>", ja_doc, re.S)
+        self.assertIsNotNone(m_ja)
+        ja_data = json.loads(m_ja.group(1))
+        self.assertEqual(len(ja_data), 1)
+        entry = ja_data["0"]
+        self.assertEqual(entry["name"], "動くアゼライト")
+        self.assertEqual(entry["baseAtk"], 6)
+        self.assertEqual(entry["baseHp"], 6)
+        rows = entry["rows"]
+        # Sorted by stat size desc: +108/+106 -> +12/+12 (x2) -> +10/+10 -> Magnetic +3/+1 -> Set 50/50
+        self.assertEqual(rows[0], {"k": "stat", "n": "強すぎる魔力欲", "v": "+108/+106", "s": "魔力吸収"})
+        self.assertEqual(rows[1], {"k": "stat", "n": "加護を請うた精霊", "v": "+12/+12", "s": "水の加護", "c": 2})
+        self.assertEqual(rows[2], {"k": "stat", "n": "血の宝石", "v": "+10/+10"})
+        self.assertEqual(rows[3], {"k": "magnetic", "n": "義手", "t": "蘇り", "v": "+3/+1"})
+        self.assertEqual(rows[4], {"k": "effect", "n": "正義の大天使", "t": "攻撃力・体力が50/50になった。"})
+
+        m_en = re.search(r"<script id='minion-buffs' type='application/json'>\n(.*?)\n</script>", en_doc, re.S)
+        self.assertIsNotNone(m_en)
+        en_data = json.loads(m_en.group(1))
+        en_rows = en_data["0"]["rows"]
+        self.assertEqual(en_rows[0], {"k": "stat", "n": "Arcane Greed", "v": "+108/+106", "s": "Siphon Magic"})
+        self.assertEqual(en_rows[1], {"k": "stat", "n": "Invoked Spirit", "v": "+12/+12", "s": "Water Blessing", "c": 2})
+        self.assertEqual(en_rows[4], {"k": "effect", "n": "Archangel of Justice", "t": "Stats set to 50/50."})
+
+        # AI text output remains unaffected
+        ai_path = os.path.join(self.tmp_dir.name, "opp_buffs_ai.md")
+        bg_review.generate_ai_text(games, ai_path, card_catalog=self.ja_catalog, lang="ja")
+        with open(ai_path, encoding="utf-8") as f:
+            ai_doc = f.read()
+        self.assertNotIn("強すぎる魔力欲", ai_doc)
+        self.assertNotIn("minion-buffs", ai_doc)
 
 
 if __name__ == "__main__":
