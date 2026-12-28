@@ -73,7 +73,7 @@ python bg_review.py [オプション]
 | オプション | 短縮形 | 説明 |
 | --- | --- | --- |
 | `--log PATH` | - | 単発解析対象の `Power.log` パス（省略時は自動検出） |
-| `--output` | `-o` | 出力ベースファイル名（通常時デフォルト: `bg_review_rolls.html` / `--watch` 時デフォルト: `reports/bg_review.html`） |
+| `--output` | `-o` | 出力ベースファイル名（通常時デフォルト: `bg_review_rolls_YYYYMMDD_HHMMSS.html` / `--watch` 時デフォルト: `reports/bg_review.html`） |
 | `--split` | `-s` | 試合ごとに個別ファイルへ分割出力（HTML・AIテキスト両方に適用） |
 | `--game` | `-g` | 出力する試合番号を指定（1始まり、複数指定可。例: `-g 1 3`） |
 | `--ai-text` | `-a` | HTMLに加えて、AI読み込み用の軽量Markdown（`*_ai.md`）も出力 |
@@ -105,7 +105,7 @@ python bg_review.py --watch I:\Hearthstone\Logs
 # 監視モードで自動オープンせずファイル生成のみ行う（出力先フォルダ指定）
 python bg_review.py --watch --no-open -o my_reports/
 
-# 最新の Power.log を自動検出して bg_review_rolls.html を生成し、そのままブラウザで開く
+# 最新の Power.log を自動検出して日時付きHTML（bg_review_rolls_YYYYMMDD_HHMMSS.html）を生成し、そのままブラウザで開く
 python bg_review.py --open
 
 # 指定した Power.log を解析し、HTML と AI用Markdown の両方を出力
@@ -114,7 +114,7 @@ python bg_review.py --log Power.log --ai-text
 # 英語で HTML と AI用Markdown を出力
 python bg_review.py --log Power.log --ai-text --lang en
 
-# 試合ごとにファイルを分割して出力（例: bg_review_rolls_game1.html など）
+# 試合ごとにファイルを分割して出力（例: bg_review_rolls_YYYYMMDD_HHMMSS_game1.html など）
 python bg_review.py --log Power.log --split
 
 # 1試合目と3試合目だけを抽出して出力
@@ -132,12 +132,13 @@ python bg_review.py --log Power.log --refresh-cache
 
 ## 出力ファイル
 
-- **HTMLレポート（デフォルト: `bg_review_rolls.html`）**
+- **HTMLレポート（デフォルト: `bg_review_rolls_YYYYMMDD_HHMMSS.html`）**
   - ブラウザで開いて、ターンごとのリロール履歴・盤面・戦闘結果・ロビー状況を視覚的に振り返ることができます。
+  - `-o` 省略時（または出力先フォルダ指定時）は実行日時付きのファイル名で出力され、同秒内に既存ファイルがある場合も `_2`, `_3` ... を付与して過去ファイルの上書きを防ぎます。`-o report.html` のようにファイル名を明示した場合はそのファイル名で出力されます。
   - `--split` 指定時は `<ベース名>_game1.html`, `<ベース名>_game2.html` ... として出力されます。
   - `--watch` 指定時はデフォルトで `reports/bg_review_YYYYMMDD_HHMMSS_game1.html` のように日時付きファイル名で蓄積されるため、日をまたいだり Hearthstone を再起動しても過去ファイルが上書きされません。監視開始時点で既に完了済みの試合はスキップされ、進行中の試合や新しく始まった試合が完了したタイミングで自動生成＆オープンされます（`Ctrl+C` で終了）。
 - **AI用Markdown（`*_ai.md`）**
-  - `--ai-text` 指定時は `<ベース名>_ai.md`（分割時は `<ベース名>_game1_ai.md`、`--watch` 時は `<ベース名>_YYYYMMDD_HHMMSS_game1_ai.md`）として出力されます。
+  - `--ai-text` 指定時は `<ベース名>_ai.md`（デフォルト: `bg_review_rolls_YYYYMMDD_HHMMSS_ai.md`、分割時は `<ベース名>_game1_ai.md`、`--watch` 時は `<ベース名>_YYYYMMDD_HHMMSS_game1_ai.md`）として出力されます。
   - `--ai-only` で `-o` に `.md` または `.txt` を指定した場合は、そのファイル名（分割時は `<ベース名>_game1.md`、`--watch` 時は `<ベース名>_YYYYMMDD_HHMMSS_game1.md`）で出力されます。
 
 ---

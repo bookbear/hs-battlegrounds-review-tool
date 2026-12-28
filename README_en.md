@@ -73,7 +73,7 @@ python bg_review.py [options]
 | Option | Short | Description |
 | --- | --- | --- |
 | `--log PATH` | - | Path to the `Power.log` file for one-shot analysis (auto-detected if omitted) |
-| `--output` | `-o` | Base output filename (default: `bg_review_rolls.html`; in `--watch` mode: `reports/bg_review.html`) |
+| `--output` | `-o` | Base output filename (default: `bg_review_rolls_YYYYMMDD_HHMMSS.html`; in `--watch` mode: `reports/bg_review.html`) |
 | `--split` | `-s` | Split output into separate files per game (applies to both HTML and AI Markdown) |
 | `--game` | `-g` | Specify 1-based game numbers to output; accepts multiple values (e.g., `-g 1 3`) |
 | `--ai-text` | `-a` | Also output lightweight Markdown (`*_ai.md`) for AI analysis alongside HTML |
@@ -106,13 +106,13 @@ python bg_review.py --watch I:\Hearthstone\Logs --lang en
 # Watch mode without auto-opening browser tabs, saving to a custom directory
 python bg_review.py --watch --no-open -o my_reports/ --lang en
 
-# Auto-detect the latest Power.log, generate bg_review_rolls.html, and open it in your browser
+# Auto-detect the latest Power.log, generate a timestamped HTML report, and open it in your browser
 python bg_review.py --open --lang en
 
 # Analyze a specific Power.log and generate both HTML and AI Markdown in English
 python bg_review.py --log Power.log --ai-text --lang en
 
-# Split output into one file per game (e.g., bg_review_rolls_game1.html)
+# Split output into one file per game (e.g., bg_review_rolls_YYYYMMDD_HHMMSS_game1.html)
 python bg_review.py --log Power.log --split --lang en
 
 # Extract and output only Game 1 and Game 3
@@ -132,12 +132,13 @@ python -m unittest discover -s tests -v
 
 ## Output Files
 
-- **HTML Report (default: `bg_review_rolls.html`)**
+- **HTML Report (default: `bg_review_rolls_YYYYMMDD_HHMMSS.html`)**
   - Open in a browser to visually review turn-by-turn rerolls, boards, combat results, and lobby standings.
+  - When `-o` is omitted (or points to a directory), a timestamped filename is used automatically—with `_2`, `_3`, ... suffixes if a same-second file already exists—so previous outputs are never overwritten. Specifying an explicit filename such as `-o report.html` writes to that exact path.
   - With `--split`, files are named `<base>_game1.html`, `<base>_game2.html`, etc.
   - With `--watch`, files are saved with timestamps by default (e.g., `reports/bg_review_YYYYMMDD_HHMMSS_game1.html`) so previous sessions are never overwritten across days or Hearthstone restarts. Matches already completed when `--watch` starts are skipped by default; in-progress and newly started matches are emitted and opened upon completion (press `Ctrl+C` to stop).
 - **AI Analysis Markdown (`*_ai.md`)**
-  - With `--ai-text`, files are named `<base>_ai.md` (or `<base>_game1_ai.md` with `--split`, `<base>_YYYYMMDD_HHMMSS_game1_ai.md` with `--watch`).
+  - With `--ai-text`, files are named `<base>_ai.md` (default: `bg_review_rolls_YYYYMMDD_HHMMSS_ai.md`, or `<base>_game1_ai.md` with `--split`, `<base>_YYYYMMDD_HHMMSS_game1_ai.md` with `--watch`).
   - With `--ai-only` and `-o` ending in `.md` or `.txt`, the specified filename is used directly (or `<base>_game1.md` with `--split`, `<base>_YYYYMMDD_HHMMSS_game1.md` with `--watch`).
 
 ---

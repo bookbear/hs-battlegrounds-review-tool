@@ -7712,6 +7712,53 @@ def generate_ai_text(games, output_path, card_catalog=None, game_numbers=None, l
         f.write("\n".join(lines))
 
 
+def build_default_output_path(base_output=None, timestamp=None):
+    """単発解析時のデフォルト出力ベースパス（日時付き: bg_review_rolls_YYYYMMDD_HHMMSS.html）を生成する"""
+    ts = timestamp or datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+    default_name = f"bg_review_rolls_{ts}.html"
+    if not base_output:
+        return default_name
+    if base_output.endswith(("/", "\\")) or os.path.isdir(base_output):
+        return os.path.join(base_output, default_name)
+    return base_output
+
+
+def ensure_unique_output_base(
+    base_output,
+    split=False,
+    game_numbers=None,
+    emit_html=True,
+    emit_ai=False,
+    ai_only=False,
+):
+    """出力予定ファイルが既存ファイルと重複しないベースパスを返す（重複時は _2, _3 ... を付与）"""
+    root, ext = os.path.splitext(base_output)
+    if not ext:
+        ext = ".html"
+
+    def _candidate_paths(candidate_base):
+        paths = []
+        if split:
+            for g_idx in (game_numbers or []):
+                if emit_html:
+                    paths.append(build_split_output_path(candidate_base, g_idx))
+                if emit_ai:
+                    paths.append(build_ai_output_path(candidate_base, game_idx=g_idx, ai_only=ai_only))
+        else:
+            if emit_html:
+                paths.append(candidate_base)
+            if emit_ai:
+                paths.append(build_ai_output_path(candidate_base, game_idx=None, ai_only=ai_only))
+        return paths
+
+    candidate = base_output
+    suffix = 2
+    while any(os.path.exists(p) for p in _candidate_paths(candidate)):
+        candidate = f"{root}_{suffix}{ext}"
+        suffix += 1
+    return candidate
+
+
 def build_split_output_path(base_output, game_idx):
     """分割出力時のファイルパス（例: bg_review_rolls_game1.html）を生成する"""
     root, ext = os.path.splitext(base_output)
@@ -8253,7 +8300,7 @@ def main(argv=None):
         "-o",
         "--output",
         default=None,
-        help="出力ベースファイル名（通常時デフォルト: bg_review_rolls.html / --watch 時デフォルト: reports/bg_review.html）",
+        help="出力ベースファイル名（通常時デフォルト: bg_review_rolls_YYYYMMDD_HHMMSS.html / --watch 時デフォルト: reports/bg_review.html）",
     )
     parser.add_argument(
         "-s",
@@ -8387,7 +8434,11 @@ def main(argv=None):
         )
         return
 
-    output_base = args.output or "bg_review_rolls.html"
+    is_auto_output = (
+        not args.output
+        or args.output.endswith(("/", "\\"))
+        or os.path.isdir(args.output)
+    )
 
     if args.log_file is not None:
         if not os.path.isfile(args.log_file):
@@ -8427,6 +8478,17 @@ def main(argv=None):
         refresh_cache=args.refresh_cache,
         offline=args.offline,
     )
+
+    output_base = build_default_output_path(args.output)
+    if is_auto_output:
+        output_base = ensure_unique_output_base(
+            output_base,
+            split=args.split,
+            game_numbers=[idx for idx, _ in target_pairs],
+            emit_html=emit_html,
+            emit_ai=emit_ai,
+            ai_only=args.ai_only,
+        )
 
     generated_html_paths = []
     refreshed_image_keys = set()

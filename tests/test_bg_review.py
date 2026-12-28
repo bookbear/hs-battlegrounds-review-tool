@@ -432,6 +432,18 @@ class TestHelpers(unittest.TestCase):
         self.assertIn("BG_Minion_02_G", used)
 
     def test_output_path_builders(self):
+        self.assertEqual(
+            bg_review.build_default_output_path(timestamp="20261228_140500"),
+            "bg_review_rolls_20261228_140500.html",
+        )
+        self.assertEqual(
+            bg_review.build_default_output_path("out/custom.html", timestamp="20261228_140500"),
+            "out/custom.html",
+        )
+        self.assertEqual(
+            bg_review.build_default_output_path("out_dir/", timestamp="20261228_140500"),
+            os.path.join("out_dir/", "bg_review_rolls_20261228_140500.html"),
+        )
         self.assertEqual(bg_review.build_split_output_path("out.html", 2), "out_game2.html")
         self.assertEqual(bg_review.build_split_output_path("out", 1), "out_game1.html")
         self.assertEqual(bg_review.build_ai_output_path("out.html"), "out_ai.md")
@@ -1054,6 +1066,58 @@ class TestCLIAndLogDiscovery(unittest.TestCase):
             ai_text = f.read()
         self.assertIn("Doctor Holli'dae", ai_text)
         self.assertNotIn("ドクター・ホリ＝デイ", ai_text)
+
+    def test_cli_default_output_has_timestamp_and_avoids_overwrite(self):
+        log_path = os.path.join(self.tmp_dir.name, "Power.log")
+        with open(log_path, "w", encoding="utf-8") as f:
+            f.write(build_synthetic_power_log())
+
+        work_dir = os.path.join(self.tmp_dir.name, "work")
+        os.makedirs(work_dir)
+        ja_cat = bg_review._build_catalog_from_cards(SAMPLE_RAW_CARDS_JA, lang="ja")
+
+        fixed_now = bg_review.datetime.datetime(2026, 12, 28, 14, 5, 0)
+
+        class _FixedDateTime(bg_review.datetime.datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return fixed_now
+
+        orig_cwd = os.getcwd()
+        os.chdir(work_dir)
+        try:
+            with mock.patch.object(bg_review, "fetch_card_catalog", return_value=ja_cat), \
+                 mock.patch.object(bg_review.datetime, "datetime", _FixedDateTime):
+                # 1回目: 日時付きファイル名で HTML と AI Markdown を出力
+                bg_review.main(["--log", log_path, "-a", "--offline"])
+                first_html = os.path.join(work_dir, "bg_review_rolls_20261228_140500.html")
+                first_ai = os.path.join(work_dir, "bg_review_rolls_20261228_140500_ai.md")
+                self.assertTrue(os.path.isfile(first_html))
+                self.assertTrue(os.path.isfile(first_ai))
+
+                # 2回目（同秒実行）: 既存ファイルを上書きせず _2 サフィックスで別名出力
+                bg_review.main(["--log", log_path, "-a", "--offline"])
+                second_html = os.path.join(work_dir, "bg_review_rolls_20261228_140500_2.html")
+                second_ai = os.path.join(work_dir, "bg_review_rolls_20261228_140500_2_ai.md")
+                self.assertTrue(os.path.isfile(second_html))
+                self.assertTrue(os.path.isfile(second_ai))
+
+                # ディレクトリを -o 指定した場合もそのフォルダ内に日時付きで出力
+                sub_dir = os.path.join(work_dir, "out_dir")
+                os.makedirs(sub_dir)
+                bg_review.main(["--log", log_path, "-a", "--offline", "-o", sub_dir])
+                self.assertTrue(os.path.isfile(os.path.join(sub_dir, "bg_review_rolls_20261228_140500.html")))
+                self.assertTrue(os.path.isfile(os.path.join(sub_dir, "bg_review_rolls_20261228_140500_ai.md")))
+
+                # --split 指定時にも重複回避が働く
+                bg_review.main(["--log", log_path, "-a", "-s", "--offline"])
+                bg_review.main(["--log", log_path, "-a", "-s", "--offline"])
+                self.assertTrue(os.path.isfile(os.path.join(work_dir, "bg_review_rolls_20261228_140500_game1.html")))
+                self.assertTrue(os.path.isfile(os.path.join(work_dir, "bg_review_rolls_20261228_140500_game1_ai.md")))
+                self.assertTrue(os.path.isfile(os.path.join(work_dir, "bg_review_rolls_20261228_140500_2_game1.html")))
+                self.assertTrue(os.path.isfile(os.path.join(work_dir, "bg_review_rolls_20261228_140500_2_game1_ai.md")))
+        finally:
+            os.chdir(orig_cwd)
 
 
 
